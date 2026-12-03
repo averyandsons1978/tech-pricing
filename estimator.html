@@ -1152,16 +1152,38 @@ var RTCore = (function () {
 
   // ---------- Realtors: home inspection repairs ----------
   var RT = null;
-  function rtStart() { RT = { sel: {}, a: {}, hist: [] }; rtPick(); }
+  function rtStart() { RT = { sel: {}, a: {}, hist: [], why: {}, other: [], scanned: false }; rtPick(); }
+  // Read an inspection report PDF: text with pdf.js (loaded only when needed); the PDF itself if it has no text (scanned).
+  var PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/';
+  function rtReadPdf(file) {
+    var imp = new Function('u', 'return import(u)');
+    var asText = imp(PDFJS + 'pdf.min.mjs').then(function (lib) {
+      lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+      return file.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (doc) {
+        var ps = []; for (var i = 1; i <= Math.min(doc.numPages, 150); i++) ps.push(doc.getPage(i).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { return tc.items.map(function (x) { return x.str; }).join(' '); }));
+        return Promise.all(ps);
+      }).then(function (pages) { return pages.map(function (t, i) { return '[Page ' + (i + 1) + '] ' + t.replace(/\s+/g, ' '); }).join('\n'); });
+    }).catch(function () { return ''; });
+    return asText.then(function (text) {
+      if (text.replace(/\[Page \d+\]/g, '').trim().length >= 500) return { text: text };
+      if (file.size > 24000000) return { error: 'We couldn\'t read that file. Please check the items yourself.' };
+      return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok({ pdf: String(fr.result).split(',')[1] || '' }); }; fr.onerror = function () { ok({ error: 'We couldn\'t open that file.' }); }; fr.readAsDataURL(file); });
+    });
+  }
+
   function rtSelList() { return RTCore.ITEMS.filter(function (it) { return RT.sel[it.id]; }).map(function (it) { return { id: it.id, a: RT.a[it.id] || {} }; }); }
   function rtPick() {
     scrollTop(); progress(0.05);
     var html = '<p class="pe-q" style="margin-bottom:4px">Home inspection repairs</p><p class="pe-sub">Check the plumbing items on the inspection report. We\'ll price them all in one estimate.</p>';
+    if (cfg.rtScan && !RT.scanned) html += '<div style="border:1px dashed #b8c4d2;border-radius:12px;padding:14px;margin:12px 0"><p class="pe-q" style="font-size:16px;margin:0 0 4px">Have the inspection report?</p><p class="pe-sub" style="margin:0">Upload the PDF and we\'ll check off the plumbing items for you to review.</p>' +
+      '<input type="file" id="pe-rtfile" accept="application/pdf,.pdf" style="display:none"><button class="pe-btn" id="pe-rtup" style="margin-top:10px">Upload inspection report (PDF)</button><p class="pe-err" id="pe-rtuperr"></p></div>';
+    if (RT.scanned) html += '<p class="pe-mailed" style="margin:10px 0">✓ We found ' + Object.keys(RT.why).length + ' plumbing item' + (Object.keys(RT.why).length === 1 ? '' : 's') + ' in the report and checked them below. Please review.</p>' +
+      (RT.other.length ? '<div class="pe-cmsg" style="margin:0 0 8px"><b>Also in the report</b> (not priced, we\'ll review these with you):<ul style="margin:4px 0 0;padding-left:18px">' + RT.other.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></div>' : '');
     RTCore.CATS.forEach(function (cat, ci) {
       html += '<p class="pe-sub" style="margin:16px 0 6px;font-weight:700;color:#1d2733">' + esc(cat) + '</p><div class="pe-opts">';
       RTCore.ITEMS.forEach(function (it) {
         if (it.cat !== ci) return;
-        html += '<label class="pe-opt" style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="pe-rt_' + it.id + '" style="width:20px;height:20px;flex:none"' + (RT.sel[it.id] ? ' checked' : '') + '>' + esc(it.label) + '</label>';
+        html += '<label class="pe-opt" style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="pe-rt_' + it.id + '" style="width:20px;height:20px;flex:none"' + (RT.sel[it.id] ? ' checked' : '') + '><span>' + esc(it.label) + (RT.why[it.id] ? '<br><span style="font-size:12px;color:#5b6878">Report: ' + esc(RT.why[it.id]) + '</span>' : '') + '</span></label>';
       });
       html += '</div>';
     });
@@ -1172,6 +1194,24 @@ var RTCore = (function () {
       RT.hist = []; rtNext();
     };
     document.getElementById('pe-back').onclick = function () { RT = null; chooseType(); };
+    var up = document.getElementById('pe-rtup'), fi = document.getElementById('pe-rtfile');
+    if (up) { up.onclick = function () { fi.click(); }; fi.onchange = function () { if (fi.files[0]) rtUpload(fi.files[0]); }; }
+  }
+  function rtUpload(file) {
+    var btn = document.getElementById('pe-rtup'), err = document.getElementById('pe-rtuperr');
+    btn.disabled = true; btn.textContent = 'Reading the report… (up to a minute)'; err.textContent = '';
+    function fail(m) { btn.disabled = false; btn.textContent = 'Upload inspection report (PDF)'; err.textContent = m; }
+    rtReadPdf(file).then(function (r) {
+      if (r.error) return fail(r.error);
+      var to = new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, 120000); });
+      var req = fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ mode: 'rtscan', text: r.text || '', pdf: r.pdf || '', name: file.name }) }).then(function (x) { return x.json(); });
+      return Promise.race([req, to]).then(function (res) {
+        if (!res || !res.ok) return fail((res && res.error) || 'We couldn\'t read that report. Please check the items yourself.');
+        RTCore.ITEMS.forEach(function (it) { var el = document.getElementById('pe-rt_' + it.id); if (el && el.checked) RT.sel[it.id] = true; });
+        res.items.forEach(function (x) { RT.sel[x.id] = true; RT.why[x.id] = x.why; });
+        RT.other = res.other || []; RT.scanned = true; rtPick();
+      });
+    }).catch(function () { fail('We couldn\'t read that report. Please check the items yourself.'); });
   }
   function rtNextQ() {
     var list = rtSelList(), Q = cfg.questions;
@@ -1217,7 +1257,7 @@ var RTCore = (function () {
     if (!validate()) return;
     var btn = document.getElementById('pe-submit'); if (btn.disabled) return;
     btn.disabled = true; btn.textContent = 'Building your estimate…';
-    submit({ mode: 'realtor', items: rtSelList(), contact: contact, website: document.querySelector('#pe-form input[name=website]').value })
+    submit({ mode: 'realtor', items: rtSelList(), other: RT.other, contact: contact, website: document.querySelector('#pe-form input[name=website]').value })
       .then(function (res) {
         if (!res || !res.ok) { btn.disabled = false; btn.textContent = 'See my estimate'; formError((res && res.error) || 'Something went wrong. Please try again.'); return; }
         rtResults(res);
@@ -1236,6 +1276,7 @@ var RTCore = (function () {
       (res.emailedTo ? '<p class="pe-mailed">✓ We emailed a copy to ' + esc(res.emailedTo) + '.</p>' : '') +
       '<table style="width:100%;border-collapse:collapse">' + rows + '</table>' +
       '<p class="pe-tprice" style="margin:14px 0 2px">' + esc(res.total) + '</p>' +
+      (res.other && res.other.length ? '<p class="pe-cnote" style="margin-top:10px"><b>Also noted in the report</b> (not priced, we\'ll review these with you): ' + res.other.map(esc).join('; ') + '</p>' : '') +
       (res.sv ? '<p class="pe-cmsg">Plus ' + res.sv + ' item' + (res.sv > 1 ? 's' : '') + ' we\'ll price at a site visit.</p>' : '') +
       '<p class="pe-cnote">This is an estimate based on the inspection report. We\'ll confirm the final price on site.</p><div style="height:10px"></div>' +
       (res.bookingUrl ? '<a class="pe-btn" href="' + esc(res.bookingUrl) + '" target="_blank" rel="noopener">Schedule the repairs</a>' : '') +

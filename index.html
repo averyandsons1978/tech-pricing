@@ -592,7 +592,7 @@ var RM_PRICES = {
     return withTimeout(fetch(SCRIPT_URL + '?mode=tech&pin=' + encodeURIComponent(cfg.pin), { credentials: 'omit' }).then(function (r) { return r.json(); }), 40000)
       .then(function (j) {
         if (!j.ok) { if (!silent) toast(j.error || 'Could not update prices.'); return false; }
-        DATA = { raw: j.raw, maxDiscount: j.maxDiscount, leaderboard: j.leaderboard, remodel: j.remodel, realtor: j.realtor, updated: j.updated }; save(K.data, DATA); prep();
+        DATA = { raw: j.raw, maxDiscount: j.maxDiscount, leaderboard: j.leaderboard, remodel: j.remodel, realtor: j.realtor, rtScan: j.rtScan, updated: j.updated }; save(K.data, DATA); prep();
         if (!silent) toast('Prices updated.'); if (view === 'home') home(); if (view === 'board') board(); return true;
       }).catch(function () { if (!silent) toast('No connection. Using saved prices.'); return false; });
   }
@@ -1006,15 +1006,36 @@ var RT_PRICES = {
   // ----- Realtors: home inspection repairs. Items from RTCore; prices from the server when available -----
   var RT = null;
   function rtP() { return (DATA && DATA.realtor) || RT_PRICES; }
-  function rtStart() { RT = { sel: {}, a: {}, hist: [] }; rtPick(); }
+  function rtStart() { RT = { sel: {}, a: {}, hist: [], why: {}, other: [], scanned: false }; rtPick(); }
+  // Read an inspection report PDF: text with pdf.js (loaded only when needed); the PDF itself if it has no text (scanned).
+  var PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/';
+  function rtReadPdf(file) {
+    var imp = new Function('u', 'return import(u)');
+    var asText = imp(PDFJS + 'pdf.min.mjs').then(function (lib) {
+      lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+      return file.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (doc) {
+        var ps = []; for (var i = 1; i <= Math.min(doc.numPages, 150); i++) ps.push(doc.getPage(i).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { return tc.items.map(function (x) { return x.str; }).join(' '); }));
+        return Promise.all(ps);
+      }).then(function (pages) { return pages.map(function (t, i) { return '[Page ' + (i + 1) + '] ' + t.replace(/\s+/g, ' '); }).join('\n'); });
+    }).catch(function () { return ''; });
+    return asText.then(function (text) {
+      if (text.replace(/\[Page \d+\]/g, '').trim().length >= 500) return { text: text };
+      if (file.size > 24000000) return { error: 'We couldn\'t read that file. Please check the items yourself.' };
+      return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok({ pdf: String(fr.result).split(',')[1] || '' }); }; fr.onerror = function () { ok({ error: 'We couldn\'t open that file.' }); }; fr.readAsDataURL(file); });
+    });
+  }
+
   function rtSelList() { return RTCore.ITEMS.filter(function (it) { return RT.sel[it.id]; }).map(function (it) { return { id: it.id, a: RT.a[it.id] || {} }; }); }
   function rtPick() {
     var html = '<div class="card"><h2 style="margin-bottom:4px">Home inspection repairs</h2><p class="sub">Check the plumbing items on the report.</p>';
+    if (DATA && DATA.rtScan && !RT.scanned) html += '<input type="file" id="rtfile" accept="application/pdf,.pdf" style="display:none"><button class="big ghost" id="rtup">Upload inspection report (PDF)</button>';
+    if (RT.scanned) html += '<p class="ok" style="font-size:14px">Found ' + Object.keys(RT.why).length + ' item' + (Object.keys(RT.why).length === 1 ? '' : 's') + ' in the report. Review the checks.</p>' +
+      (RT.other.length ? '<p class="msg">Also in the report: ' + RT.other.map(esc).join('; ') + '</p>' : '');
     RTCore.CATS.forEach(function (cat, ci) {
       html += '<div class="tier" style="margin-top:14px">' + esc(cat) + '</div>';
       RTCore.ITEMS.forEach(function (it) {
         if (it.cat !== ci) return;
-        html += '<div class="tick"><input type="checkbox" id="rt_' + it.id + '"' + (RT.sel[it.id] ? ' checked' : '') + '><label for="rt_' + it.id + '" style="margin:0;font-weight:400">' + esc(it.label) + '</label></div>';
+        html += '<div class="tick"><input type="checkbox" id="rt_' + it.id + '"' + (RT.sel[it.id] ? ' checked' : '') + '><label for="rt_' + it.id + '" style="margin:0;font-weight:400">' + esc(it.label) + (RT.why[it.id] ? '<br><span class="note">Report: ' + esc(RT.why[it.id]) + '</span>' : '') + '</label></div>';
       });
     });
     html += '<div style="height:10px"></div><button class="big" id="rtgo">Next</button><button class="back" id="bk">← Cancel</button></div>';
@@ -1025,6 +1046,22 @@ var RT_PRICES = {
       RT.hist = []; rtNext();
     };
     document.getElementById('bk').onclick = home;
+    var up = document.getElementById('rtup'), fi = document.getElementById('rtfile');
+    if (up) { up.onclick = function () { fi.click(); }; fi.onchange = function () { if (fi.files[0]) rtUpload(fi.files[0]); }; }
+  }
+  function rtUpload(file) {
+    if (!online()) return toast('Uploading a report needs a connection.');
+    var btn = document.getElementById('rtup'); btn.disabled = true; btn.textContent = 'Reading the report…';
+    function fail(m) { btn.disabled = false; btn.textContent = 'Upload inspection report (PDF)'; toast(m); }
+    rtReadPdf(file).then(function (r) {
+      if (r.error) return fail(r.error);
+      return withTimeout(fetch(SCRIPT_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ mode: 'rtscan', pin: cfg.pin, text: r.text || '', pdf: r.pdf || '', name: file.name }) }).then(function (x) { return x.json(); }), 120000).then(function (res) {
+        if (!res || !res.ok) return fail((res && res.error) || 'Couldn\'t read that report.');
+        RTCore.ITEMS.forEach(function (it) { var el = document.getElementById('rt_' + it.id); if (el && el.checked) RT.sel[it.id] = true; });
+        res.items.forEach(function (x) { RT.sel[x.id] = true; RT.why[x.id] = x.why; });
+        RT.other = res.other || []; RT.scanned = true; rtPick();
+      });
+    }).catch(function () { fail('Couldn\'t read that report.'); });
   }
   function rtNextQ() {
     var list = rtSelList();
@@ -1090,7 +1127,7 @@ var RT_PRICES = {
       if (sc && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) return toast('Enter a valid email.');
       if (so && !contact.name && !contact.phone && !contact.address) return toast('Add a name, phone or address for the office.');
       var id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      var body = { mode: 'realtor', pin: cfg.pin, tech: cfg.name, quoteId: id, items: rtSelList(), contact: contact, sendCustomer: sc, sendOffice: so, note: val('nt') };
+      var body = { mode: 'realtor', pin: cfg.pin, tech: cfg.name, quoteId: id, items: rtSelList(), other: RT.other, contact: contact, sendCustomer: sc, sendOffice: so, note: val('nt') };
       var out = load(K.out, []); out.push({ id: id, body: body, label: (contact.address || contact.name || 'Property') + ' – inspection repairs', price: tot, at: Date.now() }); save(K.out, out);
       if (online()) { toast('Sending…'); flush(); } else toast('No signal. Saved. It sends automatically when you\'re back online.');
       home();
