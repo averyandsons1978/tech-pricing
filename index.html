@@ -359,7 +359,7 @@ var RMCore = (function () {
       add(k + '_mv', t + ': what is happening with it?', ['Staying put (plumbing not touched)', 'Just changing the height', 'Moving or new location']);
       if (a[k + '_mv'] === 'Moving or new location') wallQs(add, a, k, t, D);
       add(k + '_dbl', t + ': is it a double bowl (needs a second drain)?', ['No', 'Yes']);
-      add(k + '_so', t + ': how many new shut-off valves?', ['0', '1', '2']);
+      add(k + '_so', t + ': how many new shut-off valves?', ['0', '1', '2', '3', '4']);
     }
     for (var j = 1; j <= (+a.n_disp || 0); j++) add('d' + j + '_air', lab(+a.n_disp, 'Disposal', j) + ': add an air switch?', ['No', 'Yes']);
     for (var m = 1; m <= (+a.n_ice || 0); m++) {
