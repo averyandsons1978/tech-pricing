@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Avery &amp; Sons price estimator</title><style>html,body{margin:0;padding:0;background:#fff}</style></head><body>
+<div id="pe-root" class="pe-fixed">
+<style>
+  #pe-root { --pe-accent: #1565c0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1d2733; }
+  #pe-root * { box-sizing: border-box; }
+  .pe-card { max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; box-shadow: 0 6px 24px rgba(20,40,70,.08); overflow: hidden; }
+  .pe-head { padding: 20px 24px 14px; border-bottom: 1px solid #eef1f5; }
+  .pe-biz { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--pe-accent); margin: 0 0 4px; }
+  .pe-title { font-size: 21px; font-weight: 700; margin: 0; }
+  .pe-bar { height: 4px; background: #eef1f5; }
+  .pe-bar > div { height: 100%; width: 0; background: var(--pe-accent); transition: width .3s ease; }
+  .pe-body { padding: 22px 24px 24px; min-height: 300px; }
+  .pe-q { font-size: 18px; font-weight: 650; margin: 0 0 4px; }
+  .pe-sub { font-size: 14px; color: #5b6878; margin: 0 0 16px; }
+  .pe-opts { display: grid; gap: 10px; }
+  .pe-opt { width: 100%; text-align: left; padding: 14px 16px; border: 1.5px solid #dbe2ea; border-radius: 10px; background: #fff; font: inherit; font-size: 15px; color: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+  .pe-opt:hover, .pe-opt:focus-visible { border-color: var(--pe-accent); background: color-mix(in srgb, var(--pe-accent) 6%, #fff); outline: none; }
+  .pe-opt.pe-sel { border-color: var(--pe-accent); background: color-mix(in srgb, var(--pe-accent) 10%, #fff); }
+  .pe-opt b { display: block; font-weight: 600; }
+  .pe-opt span { display: block; font-size: 13px; color: #5b6878; margin-top: 2px; }
+  .pe-back { background: none; border: 0; padding: 0; margin: 18px 0 0; color: #5b6878; font: inherit; font-size: 14px; cursor: pointer; }
+  .pe-back:hover { color: var(--pe-accent); }
+  .pe-field { margin-bottom: 12px; }
+  .pe-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .pe-field input { width: 100%; padding: 11px 12px; border: 1.5px solid #dbe2ea; border-radius: 8px; font: inherit; font-size: 15px; }
+  .pe-field input:focus { border-color: var(--pe-accent); outline: none; }
+  .pe-field input.pe-bad { border-color: #c62828; }
+  .pe-err { color: #c62828; font-size: 13px; margin: 4px 0 0; min-height: 0; }
+  .pe-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .pe-btn { display: inline-block; width: 100%; padding: 14px 18px; border: 0; border-radius: 10px; background: var(--pe-accent); color: #fff; font: inherit; font-size: 16px; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; }
+  .pe-btn:hover { filter: brightness(1.08); }
+  .pe-btn:disabled { opacity: .6; cursor: default; }
+  .pe-btn.pe-ghost { background: #fff; color: var(--pe-accent); border: 1.5px solid var(--pe-accent); margin-top: 10px; }
+  .pe-privacy { font-size: 12px; color: #6b7785; margin: 10px 0 0; text-align: center; }
+  .pe-result { text-align: center; }
+  .pe-label { font-size: 14px; color: #5b6878; margin: 0; }
+  .pe-price { font-size: 40px; font-weight: 800; color: var(--pe-accent); margin: 6px 0 4px; letter-spacing: -.01em; }
+  .pe-thanks { font-size: 15px; margin: 8px 0 18px; }
+  .pe-summary { text-align: left; background: #f6f8fb; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; font-size: 14px; }
+  .pe-summary div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+  .pe-summary div span:first-child { color: #5b6878; }
+  .pe-summary div span:last-child { font-weight: 600; text-align: right; }
+  .pe-fine { font-size: 12px; color: #6b7785; margin: 14px 0 0; }
+  .pe-center { text-align: center; padding-top: 60px; color: #5b6878; }
+  .pe-spin { width: 34px; height: 34px; border: 3px solid #e3e8ef; border-top-color: var(--pe-accent); border-radius: 50%; margin: 0 auto 14px; animation: pe-spin .8s linear infinite; }
+  @keyframes pe-spin { to { transform: rotate(360deg); } }
+  .pe-cards { display: grid; gap: 12px; margin: 0 0 16px; text-align: left; }
+  .pe-tcard { position: relative; border: 1.5px solid #dbe2ea; border-radius: 12px; padding: 14px 16px; }
+  .pe-tcard.pe-rec { border-color: var(--pe-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pe-accent) 15%, transparent); }
+  .pe-tier { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5b6878; }
+  .pe-badge { position: absolute; top: -10px; right: 12px; background: var(--pe-accent); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; }
+  .pe-prod { font-size: 15px; font-weight: 600; margin: 3px 0 4px; }
+  .pe-tprice { font-size: 26px; font-weight: 800; color: var(--pe-accent); margin: 0; }
+  .pe-tprice.pe-sv { font-size: 18px; color: #7a5d00; }
+  .pe-incl, .pe-cnote, .pe-cmsg { font-size: 12px; color: #5b6878; margin: 6px 0 0; }
+  .pe-cmsg { color: #7a5d00; }
+  details.pe-summary summary { cursor: pointer; font-weight: 600; color: #5b6878; }
+  details.pe-wi { margin: 8px 0 0; font-size: 13px; }
+  details.pe-wi summary { cursor: pointer; color: var(--pe-accent); font-weight: 600; }
+  details.pe-wi ul { margin: 6px 0 0; padding-left: 18px; color: #1d2733; }
+  details.pe-wi li { margin: 2px 0; }
+  .pe-demo { background: #fff8e1; color: #7a5d00; font-size: 12px; padding: 6px 24px; border-bottom: 1px solid #f3e3a6; }
+  .pe-select { width: 100%; padding: 11px 12px; border: 1.5px solid #dbe2ea; border-radius: 8px; font: inherit; font-size: 15px; background: #fff; color: inherit; }
+  .pe-select:focus { border-color: var(--pe-accent); outline: none; }
+  .pe-fin { font-size: 13px; color: #1d2733; margin: 2px 0 0; }
+  .pe-valid { font-size: 13px; font-weight: 600; margin: -4px 0 14px; color: #1d2733; }
+  .pe-privacy a { color: inherit; }
+  .pe-mailed { font-size: 13px; color: #2e7d32; margin: 0 0 12px; }
+  /* Full-page mode (the estimator's own page) */
+  #pe-root.pe-full { min-height: 100vh; min-height: 100dvh; background: #eef2f7; padding: 24px 12px; }
+  #pe-root.pe-full .pe-head { position: sticky; top: 0; z-index: 2; background: #fff; }
+  #pe-root.pe-full .pe-bar { position: sticky; top: 72px; z-index: 2; }
+  @media (max-width: 600px) {
+    #pe-root.pe-full { padding: 0; background: #fff; }
+    #pe-root.pe-full .pe-card { border: 0; border-radius: 0; box-shadow: none; min-height: 100vh; min-height: 100dvh; }
+    #pe-root.pe-full .pe-head { padding: 14px 18px 10px; }
+    #pe-root.pe-full .pe-title { font-size: 19px; }
+    #pe-root.pe-full .pe-body { padding: 18px 18px 28px; min-height: 0; }
+    #pe-root.pe-full .pe-bar { top: 64px; }
+  }
+  /* Fixed-size embed mode: fills its box exactly; screens are laid out to fit without scrolling */
+  html, body { margin: 0; padding: 0; height: 100%; }
+  #pe-root.pe-fixed { height: 100vh; height: 100dvh; }
+  #pe-root.pe-fixed .pe-card { height: 100%; max-width: 640px; display: flex; flex-direction: column; border-radius: 12px; box-shadow: none; }
+  #pe-root.pe-fixed .pe-head { padding: 12px 18px 8px; }
+  #pe-root.pe-fixed .pe-biz { font-size: 11px; margin-bottom: 2px; }
+  #pe-root.pe-fixed .pe-title { font-size: 17px; }
+  #pe-root.pe-fixed .pe-demo { padding: 4px 18px; font-size: 11px; }
+  #pe-root.pe-fixed .pe-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px 16px; }
+  #pe-root.pe-fixed .pe-q { font-size: 17px; }
+  #pe-root.pe-fixed .pe-opts { gap: 8px; }
+  #pe-root.pe-fixed .pe-opt { padding: 11px 14px; font-size: 15px; }
+  #pe-root.pe-fixed .pe-field { margin-bottom: 8px; }
+  #pe-root.pe-fixed .pe-field label { margin-bottom: 3px; }
+  #pe-root.pe-fixed .pe-field input, #pe-root.pe-fixed .pe-select { padding: 9px 11px; }
+  #pe-root.pe-fixed .pe-err:empty { display: none; }
+  #pe-root.pe-fixed .pe-btn { padding: 12px 14px; font-size: 15px; }
+  #pe-root.pe-fixed .pe-back { margin-top: 12px; }
+  .pe-tabs { display: flex; gap: 6px; margin: 0 0 10px; }
+  .pe-tab { flex: 1; padding: 8px 4px; border: 1.5px solid #dbe2ea; border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 700; color: #5b6878; cursor: pointer; line-height: 1.2; }
+  .pe-tab small { display: block; font-size: 12px; font-weight: 700; color: var(--pe-accent); margin-top: 2px; }
+  .pe-tab.pe-on { border-color: var(--pe-accent); background: color-mix(in srgb, var(--pe-accent) 9%, #fff); color: #1d2733; }
+  .pe-tab .pe-star { display: block; font-size: 9.5px; font-weight: 700; color: #fff; background: var(--pe-accent); border-radius: 8px; margin: 3px auto 0; padding: 1px 4px; width: max-content; }
+  .pe-one { border: 1.5px solid #dbe2ea; border-radius: 12px; padding: 12px 14px; text-align: left; }
+  .pe-one .pe-tprice { font-size: 28px; }
+  .pe-one ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; columns: 2; column-gap: 18px; }
+  .pe-one li { margin: 1px 0; break-inside: avoid; }
+  .pe-one h4 { margin: 8px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #5b6878; }
+  @media (max-width: 420px) { .pe-one ul { columns: 1; } }
+  .pe-linkbtn { background: none; border: 0; padding: 0; margin: 8px 0 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--pe-accent); cursor: pointer; }
+  .pe-one .pe-cnote, .pe-one .pe-cmsg, .pe-one .pe-incl { font-size: 11.5px; margin-top: 4px; }
+  .pe-row { display: flex; gap: 8px; margin-top: 10px; }
+  .pe-row .pe-btn { margin-top: 0 !important; }
+  .pe-links { display: flex; justify-content: center; gap: 16px; margin-top: 8px; font-size: 13px; }
+  .pe-links button { background: none; border: 0; padding: 0; font: inherit; color: var(--pe-accent); cursor: pointer; }
+  .pe-mini { font-size: 11.5px; color: #6b7785; margin: 6px 0 0; text-align: center; }
+  @media print {
+    body * { visibility: hidden; }
+    #pe-root, #pe-root * { visibility: visible; }
+    #pe-root { position: absolute; left: 0; top: 0; width: 100%; }
+    #pe-root .pe-btn, #pe-root .pe-back, #pe-root .pe-demo, #pe-root .pe-bar, #pe-root .pe-noprint { display: none !important; }
+    #pe-root .pe-card { box-shadow: none; border: 0; max-width: none; }
+    #pe-root .pe-tcard { break-inside: avoid; }
+  }
+  .pe-qty { font-size: .6em; font-weight: 700; opacity: .8; margin-right: 2px; }
+</style>
+
+<div class="pe-card">
+  <div class="pe-demo" id="pe-demo" hidden>Demo mode with your current prices. Leads are not saved until you connect your Google Sheet.</div>
+  <div class="pe-head">
+    <p class="pe-biz" id="pe-biz"></p>
+    <h2 class="pe-title" id="pe-title">Instant price estimate</h2>
+  </div>
+  <div class="pe-bar"><div id="pe-bar"></div></div>
+  <div class="pe-body" id="pe-body" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+  // ======================================================================
+  // PASTE YOUR GOOGLE APPS SCRIPT WEB APP URL BETWEEN THE QUOTES BELOW.
+  // Leave it empty to run in demo mode.
+  var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzuaM8mLOrnxvB23WZLzaIbfGSYZC4RbE_mKJDJNbEeNVF_6Fr0VabIEN2TW5Ss3noL/exec';
+  // ======================================================================
+
+// ===== Pricing engine (shared by the Google Apps Script and the website demo) =====
+var Engine = (function () {
+  // Sheet column header -> question ID it checks
+  var COND = { 'Has now': 'now', 'Gas at house': 'gas', 'Current location': 'location',
+    'Install where': 'where', 'House type': 'house', 'Hot water OK': 'hotwater' };
+
+  function s(v) { return String(v == null ? '' : v).trim(); }
+  function lc(v) { return s(v).toLowerCase(); }
+  function num(v) { var n = parseFloat(String(v).replace(/[$,%\s]/g, '')); return isNaN(n) ? 0 : n; }
+  function pct(n) { return (n !== 0 && Math.abs(n) < 1) ? n * 100 : n; }
+
+  function table(rows) {
+    if (!rows || !rows.length) return [];
+    var h = rows[0].map(s);
+    return rows.slice(1).map(function (r) {
+      var o = {}; h.forEach(function (k, i) { if (k) o[k] = r[i]; }); return o;
+    }).filter(function (o) { return Object.keys(o).some(function (k) { return s(o[k]) !== ''; }); });
+  }
+
+  // "a|b|c" matches any of a, b, c. Blank matches anything.
+  function matches(cell, value) {
+    var c = s(cell); if (!c) return true;
+    return c.split('|').some(function (x) { return lc(x) === lc(value); });
+  }
+  // A column is a condition if it's one of the named ones above, or its header is a question ID
+  // (e.g. a "toilet_job" column checks the answer to the toilet_job question).
+  var QIDS = {};
+  function condOk(row, facts) {
+    for (var col in row) {
+      var id = COND[col] || QIDS[lc(col)];
+      if (id && !matches(row[col], facts[id])) return false;
+    }
+    return true;
+  }
+  function typeOk(row, type) { return !s(row['Card type']) || matches(row['Card type'], type); }
+
+  function parse(raw) {
+    var questions = [], byId = {};
+    table(raw.Questions).forEach(function (r) {
+      var id = s(r.ID); if (!id || !s(r.Answer)) return;
+      var q = byId[id];
+      if (!q) { q = byId[id] = { id: id, text: s(r.Question), showIf: '', ifSkipped: '', answers: [] }; questions.push(q); }
+      if (s(r['Show if'])) q.showIf = s(r['Show if']);
+      if (s(r['If skipped'])) q.ifSkipped = s(r['If skipped']);
+      q.answers.push({ label: s(r.Answer), recommends: s(r.Recommends), showIf: s(r['Answer show if']), pause: s(r['Pause message']),
+        mult: s(r['Multiply price']) === '' ? 1 : num(r['Multiply price']) });
+    });
+    QIDS = {}; questions.forEach(function (q) { QIDS[lc(q.id)] = q.id; });
+    var settings = {};
+    table(raw.Settings).forEach(function (r) { if (s(r.Setting)) settings[s(r.Setting)] = r.Value; });
+    return { questions: questions, options: table(raw.Options), addons: table(raw['Add-ons']),
+      rules: table(raw.Rules), included: table(raw.Included || []), settings: settings };
+  }
+
+  // Show if: "gas=Yes" or "now=A|B"; several conditions separated by ";" must all be true.
+  function visible(q, facts) {
+    if (!q.showIf) return true;
+    return q.showIf.split(';').every(function (part) {
+      var i = part.indexOf('='); if (i < 0) return true;
+      var id = s(part.slice(0, i)), want = s(part.slice(i + 1));
+      return want === '' || (facts[id] != null && matches(want, facts[id]));
+    });
+  }
+
+  function resolve(data, given) {
+    var facts = {}, shown = [], missing = null;
+    data.questions.forEach(function (q) {
+      if (!visible(q, facts)) { facts[q.id] = q.ifSkipped; return; }
+      var a = q.answers.filter(function (x) { return lc(x.label) === lc(given[q.id]) && visible(x, facts); })[0];
+      if (!a) { if (!missing) missing = q.text; return; }
+      facts[q.id] = a.label; shown.push({ q: q, a: a });
+    });
+    return { facts: facts, shown: shown, missing: missing };
+  }
+
+  function estimate(data, given) {
+    var r = resolve(data, given || {});
+    if (r.missing) return { ok: false, error: 'Please answer: ' + r.missing };
+    var f = r.facts, st = data.settings;
+    var roundTo = num(st['Round To']) || 1, rangePct = pct(num(st['Range Percent']));
+    function round(v, to) { return Math.round(v / to) * to; }
+
+    var mult = 1, qtyNotes = [], qty = '', quoteText = '';
+    r.shown.forEach(function (x) {
+      if (x.a.mult > 0) mult *= x.a.mult;
+      // "How many toilets?" + "2 (15% off)" -> qty "2 toilets", note "15% off is included in this price"
+      var m = x.q.answers.some(function (a) { return a.mult > 0 && a.mult !== 1; }) && x.q.text.match(/^how many (.+?)\??$/i);
+      if (m) {
+        var p = x.a.label.match(/^(.*?)\s*\((.*)\)\s*$/), n = p ? p[1] : x.a.label, noun = m[1];
+        if (n === '1') noun = noun.replace(/s$/i, '');
+        qty = n + ' ' + noun;
+        if (p) qtyNotes.push(p[2].charAt(0).toUpperCase() + p[2].slice(1) + ' is included in this price');
+      } else if (x.a.mult > 0 && x.a.mult !== 1) qtyNotes.push(x.q.text + ' ' + x.a.label);
+    });
+    var tiers = [];
+    data.options.forEach(function (o) { var t = s(o.Tier); if (t && tiers.indexOf(t) < 0) tiers.push(t); });
+
+    var cards = tiers.map(function (tier) {
+      var row = data.options.filter(function (o) { return s(o.Tier) === tier && condOk(o, f); })[0];
+      if (!row) return null;
+      var type = s(row.Type), price = num(row.Price), priceTo = s(row['Price to']) === '' ? 0 : num(row['Price to']), includes = [], messages = [];
+      data.addons.forEach(function (a) {
+        if ((!s(a.Tier) || matches(a.Tier, tier)) && typeOk(a, type) && condOk(a, f)) {
+          price += num(a.Amount); includes.push(s(a['Add-on']));
+        }
+      });
+      var extra = price - num(row.Price);  // add-ons
+      price *= mult;
+      if (priceTo) priceTo = (priceTo + extra) * mult;
+      var card = { tier: tier, product: s(row.Product), type: type, price: round(price, roundTo),
+        includes: includes, note: s(row.Note), siteVisit: false, range: false };
+      data.rules.forEach(function (ru) {
+        if (!typeOk(ru, type) || !condOk(ru, f)) return;
+        var out = lc(ru.Outcome);
+        if (out === 'site visit') card.siteVisit = true;
+        if (out === 'quote') { card.siteVisit = true; quoteText = 'Photo quote needed'; }
+        else if (out && out !== 'site visit' && out !== 'range') { card.siteVisit = true; quoteText = s(ru.Outcome); }
+        if (out === 'range') card.range = true;
+        if (s(ru.Message) && messages.indexOf(s(ru.Message)) < 0) messages.push(s(ru.Message));
+      });
+      if (card.siteVisit) { card.range = false; delete card.price; }
+      else if (priceTo > price) { card.range = true; card.low = round(price, roundTo); card.high = round(priceTo, roundTo); delete card.price; }
+      else if (card.range) {
+        card.low = round(price * (1 - rangePct / 100), 10);
+        card.high = round(price * (1 + rangePct / 100), 10);
+        delete card.price;
+      }
+      if (qty) card.qty = qty;
+      card.messages = qtyNotes.concat(messages);
+      card.included = data.included.filter(function (it) { return s(it.Item) && typeOk(it, type); })
+        .map(function (it) { return s(it.Item); });
+      return card;
+    }).filter(Boolean);
+
+    if (!cards.length) return { ok: false, error: "We can't price this online. Please give us a call." };
+
+    var recommended = '';
+    r.shown.forEach(function (x) { if (x.a.recommends) recommended = x.a.recommends; });
+    if (recommended && !cards.some(function (c) { return c.tier === recommended; })) {
+      // Recommended tier isn't offered: use the closest tier that is.
+      var want = tiers.indexOf(recommended), best = null;
+      cards.forEach(function (c) { var d = Math.abs(tiers.indexOf(c.tier) - want); if (best === null || d < best.d) best = { d: d, t: c.tier }; });
+      recommended = best ? best.t : '';
+    }
+
+    return { ok: true, quoteText: quoteText, cards: cards, recommended: recommended,
+      answers: r.shown.map(function (x) { return { question: x.q.text, answer: x.a.label }; }) };
+  }
+
+  function publicConfig(data) {
+    var st = data.settings;
+    var heard = s(st['Heard About Options']);
+    return { ok: true, businessName: s(st['Business Name']), title: s(st['Title']), phone: s(st['Phone']),
+      heardAbout: heard ? heard.split('|').map(s).filter(Boolean) : [],
+      privacyUrl: /^https?:\/\//i.test(s(st['Privacy Policy Link'])) ? s(st['Privacy Policy Link']) : '',
+      accentColor: s(st['Accent Color']) || '#1565c0',
+      questions: data.questions.map(function (q) {
+        return { id: q.id, text: q.text, showIf: q.showIf, ifSkipped: q.ifSkipped, answers: q.answers.map(function (a) { return a.label; }), answerShowIf: q.answers.map(function (a) { return a.showIf; }), pause: q.answers.map(function (a) { return a.pause; }) };
+      }) };
+  }
+
+  // Extra info sent with every result (same for the sheet and the demo).
+  function extras(data, now) {
+    var st = data.settings, out = {};
+    out.phone = s(st['Phone']); out.disclaimer = s(st['Disclaimer']); out.thankYou = s(st['Thank You Message']);
+    out.siteVisitText = s(st['Site Visit Text']) || 'Site visit needed';
+    out.bookingUrl = /^https:\/\//i.test(s(st['Booking Link'])) ? s(st['Booking Link']) : '';
+    var days = num(st['Quote Valid Days']);
+    if (days > 0) {
+      var d = new Date(now.getTime() + days * 86400000);
+      var m = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      out.validUntil = m[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+    }
+    out.financingText = s(st['Financing Text']);
+    var apr = num(st['Financing APR']), months = Math.round(num(st['Financing Months']));
+    if (out.financingText && months > 0 && s(st['Financing APR']) !== '') {
+      out.financing = { apr: apr, months: months };
+    }
+    return out;
+  }
+  function monthly(price, fin) {
+    if (!fin || !price) return 0;
+    var r = fin.apr / 100 / 12, n = fin.months;
+    return Math.ceil(r ? price * r / (1 - Math.pow(1 + r, -n)) : price / n);
+  }
+
+  function cardText(c, siteVisitText) {
+    var price = c.siteVisit ? (siteVisitText || 'Site visit needed')
+      : c.range ? '$' + c.low + ' - $' + c.high : '$' + c.price;
+    return c.product + ': ' + (c.qty && !c.siteVisit ? c.qty + ' - ' : '') + price;
+  }
+
+  return { parse: parse, estimate: estimate, publicConfig: publicConfig, visible: visible, cardText: cardText, extras: extras, monthly: monthly };
+})();
+// ===== end engine =====
+
+var RMCore = (function () {
+  function esc(x) { return String(x == null ? '' : x); }
+  function money(n) { return '$' + Math.round(Number(n)).toLocaleString('en-US'); }
+  var RM_N = ['0', '1', '2', '3', '4'];
+  function rmQs(a) {
+    var q = [];
+    function add(id, text, opts, extra) { var o = { id: id, text: text, opts: opts }; for (var k in extra || {}) o[k] = extra[k]; q.push(o); }
+    add('room', 'Where is the remodel taking place?', ['Bathroom', 'Kitchen']);
+    if (a.room !== 'Bathroom') return q;
+    add('res', 'Is it a single-family or multi-family residence?', ['Single-family', 'Multi-family']);
+    add('floor', 'What floor is the work being done on?', ['1st floor', '2nd floor', '3rd floor or higher']);
+    if (a.floor === '1st floor') add('found', 'What is the foundation?', ['Slab', 'Crawl space', 'Raised house']);
+    if (a.found === 'Raised house') add('access', 'Will we work from underneath or cut the subfloor from above?', ['From underneath', 'Cut the subfloor from above']);
+    add('supply', 'What type of water supply pipe?', ['PEX', 'CPVC', 'Copper', 'Polybutylene', 'Galvanized', 'Not sure']);
+    add('drain', 'What type of drain pipe?', ['PVC', 'Cast iron', 'Not sure']);
+    add('n_toilet', 'How many toilets?', RM_N);
+    add('n_van', 'How many vanity faucets?', RM_N);
+    add('n_shower', 'How many showers (including tub/showers)?', RM_N.slice(0, 4));
+    add('n_garden', 'How many garden (drop-in) tubs?', RM_N.slice(0, 3));
+    add('n_fs', 'How many freestanding tubs?', RM_N.slice(0, 3));
+    add('n_bidet', 'How many bidets?', RM_N.slice(0, 3));
+    var D = rmDist(a);
+    function moveQs(key, label, n) {
+      for (var i = 1; i <= n; i++) {
+        var t = n > 1 ? label + ' ' + i : label;
+        add(key + i + '_mv', t + ': is it moving?', ['No', 'Yes']);
+        if (a[key + i + '_mv'] === 'Yes') add(key + i + '_d', t + ': how far?', D);
+        add(key + i + '_so', t + ': add a new shut-off valve?', ['No', 'Yes']);
+      }
+    }
+    moveQs('t', 'Toilet', +a.n_toilet || 0);
+    for (var v = 1; v <= (+a.n_van || 0); v++) {
+      var vt = (+a.n_van > 1) ? 'Vanity faucet ' + v : 'Vanity faucet';
+      add('v' + v + '_mv', vt + ': what is happening with it?', ['Staying put (plumbing not touched)', 'Just changing the height', 'Moving', 'New sink being added (single to double)']);
+      if (a['v' + v + '_mv'] === 'Moving') {
+        add('v' + v + '_wall', vt + ': is it moving to the same wall?', ['Same wall', 'Adjacent wall', 'Another wall (across the room)']);
+        if (a['v' + v + '_wall'] === 'Same wall' || (a['v' + v + '_wall'] === 'Adjacent wall' && rmFound(a) !== 'Slab')) add('v' + v + '_d', vt + ': how far?', ['1-3 ft', '3-5 ft', '6-10 ft', 'Over 10 ft']);
+        else if (a['v' + v + '_wall']) add('v' + v + '_d', vt + ': how far?', rmFound(a) === 'Slab' ? ['1-3 ft', '3-5 ft', '6-10 ft', 'Over 10 ft'] : D);
+      }
+      add('v' + v + '_so', vt + ': how many new shut-off valves?', ['0', '1', '2']);
+    }
+    if (+a.n_van) add('v_elim', 'Is a vanity sink being eliminated (capped off)?', ['No', '1', '2']);
+    for (var s = 1; s <= (+a.n_shower || 0); s++) {
+      var st = (+a.n_shower > 1) ? 'Shower ' + s : 'Shower', p = 's' + s;
+      add(p + '_type', st + ': what type is it?', ['Tub', 'Tub with walls (one-piece or surround)', 'Shower base (prefab pan)', 'Tile shower with tile walls']);
+      var ty = a[p + '_type'];
+      if (ty === 'Shower base (prefab pan)') {
+        add(p + '_size', st + ': what size is the base?', ['48" or smaller', 'Larger than 48"']);
+        add(p + '_dmv', st + ': is the drain moving more than 24"?', ['No', 'Yes']);
+      } else if (ty === 'Tile shower with tile walls') {
+        add(p + '_tdr', st + ': what is happening with the drain?', ['New drain body, pipe not moving', 'Moving within 12"', 'Moving more than 12"']);
+      } else if (ty) add(p + '_dmv', st + ': is the tub drain moving?', ['No', 'Yes']);
+      if (a[p + '_dmv'] === 'Yes' || a[p + '_tdr'] === 'Moving more than 12"') add(p + '_d', st + ': how far is the drain moving?', D);
+      add(p + '_fn', st + ': select the functions', ['Stationary (standard out of the wall head)', 'Rain head', 'Handheld', 'Body sprays'], { multi: true });
+      var fn = a[p + '_fn'] || [];
+      if (fn.indexOf('Handheld') >= 0) add(p + '_mount', st + ': will we mount the handheld slide bar or holster to the tile?', ['No', 'Yes']);
+      if (fn.indexOf('Body sprays') >= 0) add(p + '_sprays', st + ': how many body sprays?', ['1', '2', '3', '4', 'More than 4']);
+      if (fn.length > 1) add(p + '_ctrl', st + ': how will each function be controlled?', ['One diverter above the hot/cold valve', 'Each function gets its own volume control', 'Each function gets its own valve (hot/cold and volume)']);
+    }
+    for (var g = 1; g <= (+a.n_garden || 0); g++) {
+      var gt = (+a.n_garden > 1) ? 'Garden tub ' + g : 'Garden tub';
+      add('g' + g + '_dmv', gt + ': is the drain moving?', ['No', 'Yes']);
+      if (a['g' + g + '_dmv'] === 'Yes') add('g' + g + '_d', gt + ': how far?', D);
+    }
+    for (var f = 1; f <= (+a.n_fs || 0); f++) {
+      var ft = (+a.n_fs > 1) ? 'Freestanding tub ' + f : 'Freestanding tub';
+      add('f' + f + '_d', ft + ': how far is the drain moving?', ['Within 3 ft', '3-6 ft', '6-9 ft', 'More than 9 ft']);
+      add('f' + f + '_fill', ft + ': floor or wall mounted filler?', ['Wall mounted', 'Floor mounted']);
+    }
+    moveQs('b', 'Bidet', +a.n_bidet || 0);
+    return q;
+  }
+  function rmFound(a) { return a.floor && a.floor !== '1st floor' ? 'Upper' : a.found; }
+  function rmDist(a) { return rmFound(a) === 'Slab' ? ['1-3 ft', '3-6 ft', '6-9 ft', '10 ft or more'] : ['1-3 ft', '3-15 ft', 'More than 15 ft']; }
+  // rough-in price to move a toilet/drain the chosen distance on this foundation. Returns {p, visit, note}
+  function rmMove(a, P, d) {
+    var f = rmFound(a);
+    if (f === 'Slab') { var k = { '1-3 ft': '1-3', '3-6 ft': '3-6', '6-9 ft': '6-9', '10 ft or more': '10+', '3-5 ft': '3-6', '6-10 ft': '6-9', 'Over 10 ft': '10+' }[d]; return { p: P.slabMove[k], visit: k === '10+', slab: true }; }
+    if (d === 'More than 15 ft') return { p: 0, visit: true };
+    var k2 = d === '1-3 ft' ? '1-3' : '3-15';
+    if (f === 'Crawl space') return { p: P.crawlMove[k2] };
+    var cut = f === 'Upper' || a.access === 'Cut the subfloor from above';
+    return { p: (cut ? P.raisedCutMove : P.raisedMove)[k2], structural: f === 'Upper' };
+  }
+  function rmBuild(a, P) {
+    var L = [], notes = {}, visit = [], f = rmFound(a);
+    function line(t, r, fi) { L.push({ t: t, r: r || 0, f: fi || 0 }); }
+    function mv(label, d) { var m = rmMove(a, P, d); if (m.visit) visit.push(label + ' (' + d + ')'); if (m.slab) notes.slab = 1; if (m.structural) notes.struct = 1; if (f === 'Crawl space' && d === '3-15 ft') notes.c15 = 1; return m.p || 0; }
+    var shut = a.supply === 'PEX' ? P.shutPex : P.shutOther;
+    function so(label, n) { if (n > 0) line(label + ': ' + n + ' new shut-off valve' + (n > 1 ? 's' : ''), n * shut, 0); }
+    function fixt(key, n, name, finish) {
+      for (var i = 1; i <= n; i++) {
+        var nm = n > 1 ? name + ' ' + i : name, r = 0, lab = 'Install owner supplied ' + name.toLowerCase() + (n > 1 ? ' ' + i : '');
+        if (a[key + i + '_mv'] === 'Yes') { r = mv(nm, a[key + i + '_d']); lab += ' (move ' + a[key + i + '_d'].toLowerCase() + ')'; } else notes.flange = 1;
+        line(lab, r, finish); so(nm, a[key + i + '_so'] === 'Yes' ? 1 : 0);
+      }
+    }
+    fixt('t', +a.n_toilet || 0, 'Toilet', P.toiletFinish);
+    for (var v = 1; v <= (+a.n_van || 0); v++) {
+      var vn = (+a.n_van > 1) ? ' ' + v : '', m = a['v' + v + '_mv'], r = 0, lab = 'Install owner supplied vanity faucet and drain' + vn;
+      if (m === 'Just changing the height') { r = P.vanSameWall['1-3']; lab += ' (height change)'; }
+      else if (m === 'New sink being added (single to double)') { r = P.vanAdd; lab += ' (new sink added: both moved 1-3 ft)'; }
+      else if (m === 'Moving') {
+        var w = a['v' + v + '_wall'], d = a['v' + v + '_d'];
+        if (w === 'Same wall' || (w === 'Adjacent wall' && (f !== 'Slab' || d === '1-3 ft'))) {
+          if (d === 'Over 10 ft') visit.push('Vanity' + vn + ' (over 10 ft)'); else r = P.vanSameWall[{ '1-3 ft': '1-3', '3-5 ft': '3-5', '6-10 ft': '6-10' }[d]];
+        } else r = mv('Vanity' + vn, d);
+        lab += ' (move ' + d + ', ' + w.toLowerCase() + ')';
+      }
+      line(lab, r, P.vanFinish); so('Vanity' + vn, +a['v' + v + '_so'] || 0);
+    }
+    var el = +a.v_elim || 0; if (el) line('Eliminate ' + el + ' vanity sink' + (el > 1 ? 's' : '') + ' (cap drain and supply)', el * P.vanElim, 0);
+    for (var s = 1; s <= (+a.n_shower || 0); s++) {
+      var p = 's' + s, sn = (+a.n_shower > 1) ? ' ' + s : '', ty = a[p + '_type'], fn = a[p + '_fn'] || [], tubish = /^Tub/.test(ty);
+      if (ty === 'Tub') line('Install owner supplied tub with owner supplied waste and overflow' + sn, P.tub, 0);
+      else if (/^Tub with walls/.test(ty)) line('Install owner supplied tub with walls, waste and overflow' + sn, P.tubWalls, 0);
+      else if (/^Shower base/.test(ty)) { if (a[p + '_size'] === 'Larger than 48"') visit.push('Shower base' + sn + ' larger than 48"'); line('Set owner supplied shower base' + sn + ' (moves drain up to 24")', P.base, 0); }
+      else if (/^Tile/.test(ty)) { notes.tile = 1; var td = a[p + '_tdr'];
+        if (td === 'New drain body, pipe not moving') line('Install new shower drain body' + sn + ' for the tile setter', P.tileDrainBody, 0);
+        else if (td === 'Moving within 12"') line('Move shower drain' + sn + ' within 12"', P.tileDrain12, 0); }
+      if (a[p + '_d']) line('Move shower' + sn + ' drain ' + a[p + '_d'], mv('Shower' + sn + ' drain', a[p + '_d']), 0);
+      line('Install owner supplied shower valve' + sn + ' and trim' + (tubish ? ' with tub spout' : ''), P.valve, tubish ? P.trimSpout : P.trim);
+      if (fn.indexOf('Rain head') >= 0) line('Rain head' + sn + ': rough-in, install owner supplied head and down rod', P.rainRough, P.rainFinish);
+      if (fn.indexOf('Handheld') >= 0) line('Handheld' + sn + ': rough-in, install owner supplied handheld' + (a[p + '_mount'] === 'Yes' ? ' and mount slide bar or holster to tile' : ''), P.handRough, P.handFinish + (a[p + '_mount'] === 'Yes' ? P.handMount : 0));
+      if (fn.indexOf('Body sprays') >= 0) { var ns = a[p + '_sprays']; if (ns === 'More than 4') visit.push('More than 4 body sprays'); else line(ns + ' body spray' + (ns > 1 ? 's' : '') + sn + ' with pressure-balance loop (owner supplied)', P.sprayRough, P.sprayFinish * (+ns || 0)); }
+      var c = a[p + '_ctrl'], n = fn.length;
+      if (c && /diverter/.test(c)) line('Diverter' + sn + ' (owner supplied)', P.ctrlRough, P.ctrlFinish);
+      else if (c && /volume/.test(c)) line(n + ' volume controls' + sn + ' (owner supplied)', n * P.ctrlRough, n * P.ctrlFinish);
+      else if (c && /own valve/.test(c)) line((n - 1) + ' extra valve' + (n > 2 ? 's' : '') + sn + ' (owner supplied, one per function)', (n - 1) * P.ctrlRough, (n - 1) * P.ctrlFinish);
+    }
+    for (var g = 1; g <= (+a.n_garden || 0); g++) {
+      var gn = (+a.n_garden > 1) ? ' ' + g : '';
+      line('Install owner supplied drop-in garden tub' + gn + ' with waste and overflow', P.garden, 0);
+      if (a['g' + g + '_d']) line('Move garden tub' + gn + ' drain ' + a['g' + g + '_d'], mv('Garden tub' + gn + ' drain', a['g' + g + '_d']), 0);
+      line('Install owner supplied Roman tub filler' + gn, P.romanRough, P.romanFinish);
+    }
+    for (var t = 1; t <= (+a.n_fs || 0); t++) {
+      var tn = (+a.n_fs > 1) ? ' ' + t : '', d2 = a['f' + t + '_d'], steps = { 'Within 3 ft': 0, '3-6 ft': 1, '6-9 ft': 2 }[d2];
+      if (d2 === 'More than 9 ft') { visit.push('Freestanding tub' + tn + ' drain more than 9 ft'); steps = 2; }
+      if (f === 'Slab') notes.slab = 1;
+      line('Freestanding tub' + tn + ': move drain (' + d2 + ') and supply EZ rough-in drain', P.fsDrain + (f === 'Slab' ? P.fsSlab : 0) + steps * P.fsPer3ft, 0);
+      line('Install owner supplied freestanding tub' + tn + ' after tile', 0, P.fsInstall);
+      if (a['f' + t + '_fill'] === 'Floor mounted') line('Install owner supplied floor mounted tub filler' + tn, P.fsFloorRough, P.fsFloorFinish);
+      else line('Install owner supplied wall mounted tub filler' + tn + ' (set at height and centered)', P.fsWallRough, P.fsWallFinish);
+    }
+    fixt('b', +a.n_bidet || 0, 'Bidet', P.bidetFinish);
+    var N = [];
+    if (notes.flange) N.push('Toilet/bidet flanges will be inspected for breaks. Flange repair is an additional $75 if needed.');
+    if (notes.slab) N.push('Slab work assumes an onsite dumpster for concrete disposal. Concrete patch and vapor barrier not included.');
+    if (notes.c15) N.push('Moves over 15 feet need a site visit.');
+    if (notes.struct) N.push('Upper-floor prices don\'t include unforeseen structural obstacles (joists, beams). We\'ll quote them before going further.');
+    if (notes.tile) N.push('Pan liner and linear drains are installed by the tile setter.');
+    if (a.res === 'Multi-family') N.push('Multi-family: we recommend a site visit to check firewalls, shared lines and HOA rules.');
+    if (a.supply === 'Polybutylene' || a.supply === 'Galvanized') N.push(a.supply + ' supply: we recommend replacing the bathroom water lines while the walls are open.');
+    if (a.drain === 'Cast iron') N.push('Cast iron drain: we recommend replacing it with PVC while it\'s open.');
+    N.push('Supply moves are done in PEX, with transitions from copper or CPVC as needed. All fixtures are owner supplied. Permit included.');
+    return { L: L, N: N, visit: visit };
+  }
+  function rmDemoLines(D, P) {
+    if (!D || !D._done) return null;
+    var L = [], sum = 0, names = { toilet: 'Remove toilet', faucet: 'Remove faucet', counter: 'Remove countertop', fgShower: 'Demo fiberglass shower or tub/shower unit', tub: 'Remove tub' };
+    for (var k in names) { var n = +D[k] || 0; if (n) { L.push({ t: names[k] + (n > 1 ? ' (x' + n + ')' : ''), p: n * P.demo[k] }); sum += n * P.demo[k]; } }
+    var min = sum && sum < P.demoMin ? P.demoMin - sum : 0; if (min) L.push({ t: 'Demo minimum adjustment ($' + P.demoMin + ' minimum)', p: min });
+    if (D.dumpster === 'We haul it away') L.push({ t: 'Off-site disposal (haul away)', p: P.haul });
+    var tot = L.reduce(function (s, x) { return s + x.p; }, 0);
+    return { L: L, tot: tot, counter: +D.counter > 0 };
+  }
+  function rmText(a, D, P) {
+    var b = rmBuild(a, P), dm = rmDemoLines(D, P), R = 0, F = 0, out = ['Avery & Sons bathroom remodel estimate', ''];
+    b.L.forEach(function (x) { R += x.r; F += x.f; out.push('- ' + x.t + ': rough-in ' + money(x.r) + ', finish ' + money(x.f)); });
+    out.push('', 'Rough-in total: ' + money(R), 'Finish total: ' + money(F));
+    if (dm && dm.L.length) { out.push('', 'Demo:'); dm.L.forEach(function (x) { out.push('- ' + x.t + ': ' + money(x.p)); }); out.push('Demo total: ' + money(dm.tot)); }
+    out.push('', 'Total: ' + money(R + F + (dm ? dm.tot : 0)));
+    if (b.visit.length) out.push('', 'Site visit needed to confirm: ' + b.visit.join('; '));
+    out.push(''); b.N.forEach(function (n) { out.push('* ' + n); });
+    if (dm && dm.counter) out.push('* Not responsible for incidental wall damage when removing countertops.');
+    return out.join('\n');
+  }
+  var DEMO_QS = [
+    ['toilet', 'How many toilets to remove?', RM_N], ['faucet', 'How many faucets to remove?', RM_N], ['counter', 'How many countertops to remove?', RM_N.slice(0, 3)],
+    ['fgShower', 'How many fiberglass showers or tub/shower units to demo?', RM_N.slice(0, 3)], ['tub', 'How many tubs (fiberglass or drop-in) to remove?', RM_N.slice(0, 3)],
+    ['dumpster', 'Is there a dumpster on site, or are we hauling it away?', ['Dumpster on site', 'We haul it away']]];
+  function nextQ(a) { var qs = rmQs(a); for (var i = 0; i < qs.length; i++) if (a[qs[i].id] == null) return qs[i]; return null; }
+  function nextDemo(D) { for (var i = 0; i < DEMO_QS.length; i++) if (D[DEMO_QS[i][0]] == null) return { id: DEMO_QS[i][0], text: DEMO_QS[i][1], opts: DEMO_QS[i][2] }; return null; }
+  // Keep only answers to questions that are still asked (guards against stale or forged answers)
+  function clean(a) { var out = {}, guard = 0, q; while ((q = nextQ(out)) && guard++ < 200) { var v = a[q.id]; if (v == null) break; if (q.multi) { if (!Array.isArray(v)) break; v = v.filter(function (x) { return q.opts.indexOf(x) >= 0; }); if (!v.length) break; } else if (q.opts.indexOf(v) < 0) break; out[q.id] = v; } return out; }
+  function complete(a) { return !nextQ(a) && a.room === 'Bathroom'; }
+  return { qs: rmQs, nextQ: nextQ, nextDemo: nextDemo, demoQs: DEMO_QS, build: rmBuild, demoLines: rmDemoLines, text: rmText, clean: clean, complete: complete, money: money };
+})();
+
+
+  var root = document.getElementById('pe-root');
+  var body = document.getElementById('pe-body');
+  var bar = document.getElementById('pe-bar');
+  var cfg = null, answers = {}, contact = {}, history = [];
+
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function qtyTag(c) { return c.qty && !c.siteVisit ? '<span class="pe-qty">' + esc(c.qty) + ':</span> ' : ''; }
+  function money(n) { return '$' + Math.round(Number(n)).toLocaleString('en-US'); }
+  function progress(p) { bar.style.width = Math.round(p * 100) + '%'; }
+  function scrollTop() { var r = root.getBoundingClientRect(); if (r.top < 0) root.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function tel(p) { return 'tel:' + String(p).replace(/[^\d+]/g, ''); }
+
+  // ---------- Backend ----------
+  function getConfig() {
+    if (!SCRIPT_URL) return Promise.resolve(Engine.publicConfig(DEMO));
+    return fetch(SCRIPT_URL).then(function (r) { return r.json(); });
+  }
+  function submit(payload) {
+    if (!SCRIPT_URL) return new Promise(function (res) {
+      setTimeout(function () {
+        var r = Engine.estimate(DEMO, payload.answers);
+        if (r.ok) { var ex = Engine.extras(DEMO, new Date()); for (var k in ex) r[k] = ex[k]; if (r.quoteText) r.siteVisitText = r.quoteText; }
+        res(r);
+      }, 500);
+    });
+    var timeout = new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, 25000); });
+    var req = fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.text(); })
+      .then(function (t) { try { return JSON.parse(t); } catch (e) { console.error('Estimator: server did not return JSON. Check the Apps Script deployment is set to "Anyone".', t.slice(0, 300)); throw e; } });
+    return Promise.race([req, timeout]);
+  }
+
+  // ---------- Question flow ----------
+  // Facts so far: answers given, plus "If skipped" values are applied by the engine;
+  // for showing questions we only need the answers given.
+  function factsBefore(i) {
+    var facts = {};
+    for (var j = 0; j < i; j++) {
+      var qj = cfg.questions[j];
+      facts[qj.id] = Engine.visible(qj, facts) ? answers[qj.id] : qj.ifSkipped;
+    }
+    return facts;
+  }
+  function nextIndex(from) {
+    for (var i = from; i < cfg.questions.length; i++) if (Engine.visible(cfg.questions[i], factsBefore(i))) return i;
+    return -1;
+  }
+  function visibleCount() {
+    var n = 0, i = nextIndex(0);
+    while (i >= 0) { n++; i = nextIndex(i + 1); }
+    return n;
+  }
+
+  function loading(msg) { body.innerHTML = '<div class="pe-center"><div class="pe-spin"></div>' + esc(msg) + '</div>'; }
+
+  function showQuestion(i) {
+    var q = cfg.questions[i], total = visibleCount(), n = history.length + 1;
+    progress(n / (total + 2));
+    var html = '<p class="pe-sub" style="margin-bottom:6px">Question ' + n + '</p>' +
+      '<p class="pe-q" style="margin-bottom:16px">' + esc(q.text) + '</p><div class="pe-opts">';
+    var facts = factsBefore(i);
+    q.answers.forEach(function (a, k) {
+      if (q.answerShowIf && !Engine.visible({ showIf: q.answerShowIf[k] }, facts)) return;
+      html += '<button class="pe-opt' + (answers[q.id] === a ? ' pe-sel' : '') + '" data-k="' + k + '">' + esc(a) + '</button>';
+    });
+    body.innerHTML = html + '</div>' + '<button class="pe-back" id="pe-back">← Back</button>';
+    body.querySelectorAll('.pe-opt').forEach(function (b) {
+      b.onclick = function () {
+        var k = +b.dataset.k;
+        answers[q.id] = q.answers[k];
+        history.push(i);
+        scrollTop();
+        var go = function () { var nx = nextIndex(i + 1); if (nx < 0) contactForm(); else showQuestion(nx); };
+        if (q.pause && q.pause[k]) pauseScreen(q.pause[k], go, i); else go();
+      };
+    });
+    var back = document.getElementById('pe-back');
+    if (back) back.onclick = function () { if (history.length) showQuestion(history.pop()); else chooseType(); };
+  }
+
+  function pauseScreen(msg, go, i) {
+    progress(0.05);
+    body.innerHTML = '<p class="pe-q" style="color:#c62828">Leaking? Here\'s what to do right now</p>' +
+      '<p class="pe-sub" style="font-size:15px;color:#1d2733;line-height:1.5">' + esc(msg) + '</p>' +
+      (cfg.phone ? '<a class="pe-btn" style="background:#c62828" href="' + esc(tel(cfg.phone)) + '">Call ' + esc(cfg.phone) + ' now</a>' : '') +
+      '<button class="pe-btn pe-ghost" id="pe-cont">Continue to my estimate</button>' +
+      '<button class="pe-back" id="pe-back">← Back</button>';
+    document.getElementById('pe-cont').onclick = go;
+    document.getElementById('pe-back').onclick = function () { showQuestion(history.pop()); };
+  }
+
+  // ---------- Contact ----------
+  function field(id, label, type, ac, ph) {
+    return '<div class="pe-field"><label for="pe-' + id + '">' + label + '</label><input id="pe-' + id + '" name="' + id + '" type="' + type +
+      '" autocomplete="' + ac + '" value="' + esc(contact[id] || '') + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '><p class="pe-err" id="pe-' + id + '-err"></p></div>';
+  }
+  function contactForm() {
+    progress((visibleCount() + 1) / (visibleCount() + 2));
+    body.innerHTML =
+      '<p class="pe-q">Your options are ready</p><p class="pe-sub">Enter your details to see your prices. We\'ll use them to follow up about this job.</p>' +
+      '<div id="pe-form">' +
+      field('name', 'Full name', 'text', 'name') + field('email', 'Email', 'email', 'email') +
+      field('phone', 'Phone', 'tel', 'tel') + field('address', 'Service address', 'text', 'street-address', 'Street, city, ZIP') +
+      (cfg.heardAbout && cfg.heardAbout.length ? '<div class="pe-field"><label for="pe-source">How did you hear about us? <span style="font-weight:400;color:#6b7785">(optional)</span></label>' +
+        '<select id="pe-source" class="pe-select"><option value="">Choose one</option>' +
+        cfg.heardAbout.map(function (o) { return '<option' + (contact.source === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div>' : '') +
+      '<div class="pe-hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<p class="pe-err" id="pe-formerr" style="margin:0 0 10px"></p>' +
+      '<button class="pe-btn" type="button" id="pe-submit">See my options</button>' +
+      '<p class="pe-privacy">We only use this to contact you about your request.' +
+        (cfg.privacyUrl ? ' <a href="' + esc(cfg.privacyUrl) + '" target="_blank" rel="noopener">Privacy policy</a>' : '') + '</p>' +
+      '</div><button class="pe-back" id="pe-back">← Back</button>';
+    document.getElementById('pe-back').onclick = function () { saveContact(); showQuestion(history.pop()); };
+    document.getElementById('pe-submit').onclick = send;
+    document.getElementById('pe-form').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  }
+  function saveContact() {
+    ['name', 'email', 'phone', 'address', 'source'].forEach(function (k) { var el = document.getElementById('pe-' + k); if (el) contact[k] = el.value.trim(); });
+  }
+  function validate() {
+    var c = contact, errs = {};
+    if (c.name.length < 2) errs.name = 'Please enter your name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) errs.email = 'Please enter a valid email.';
+    if (c.phone.replace(/\D/g, '').length < 10) errs.phone = 'Please enter a 10-digit phone number.';
+    if (c.address.length < 5) errs.address = 'Please enter the service address.';
+    var first = null;
+    ['name', 'email', 'phone', 'address'].forEach(function (k) {
+      document.getElementById('pe-' + k).classList.toggle('pe-bad', !!errs[k]);
+      document.getElementById('pe-' + k + '-err').textContent = errs[k] || '';
+      if (errs[k] && !first) first = k;
+    });
+    if (first) { var el = document.getElementById('pe-' + first); el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    return !first;
+  }
+  function formError(msg) { var el = document.getElementById('pe-formerr'); el.textContent = msg; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+  function send() {
+    try { sendInner(); } catch (err) { console.error('Estimator:', err); formError('Something went wrong. Please try again' + (cfg.phone ? ' or call ' + cfg.phone : '') + '.'); }
+  }
+  function sendInner() {
+    saveContact();
+    document.getElementById('pe-formerr').textContent = '';
+    if (!validate()) return;
+    var btn = document.getElementById('pe-submit');
+    if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = 'Getting your options…';
+    var given = {};
+    history.forEach(function (i) { var id = cfg.questions[i].id; given[id] = answers[id]; });
+    submit({ answers: given, contact: contact, website: document.querySelector('#pe-form input[name=website]').value })
+      .then(function (res) {
+        if (!res || !res.ok) { btn.disabled = false; btn.textContent = 'See my options'; formError((res && res.error) || 'Something went wrong. Please try again.'); return; }
+        results(res);
+      }).catch(function (err) {
+        console.error('Estimator:', err);
+        btn.disabled = false; btn.textContent = 'See my options';
+        formError('We couldn\'t reach our server. Please try again' + (cfg.phone ? ' or call ' + cfg.phone : '') + '.');
+      });
+  }
+
+  // ---------- Results ----------
+  function track(res) {
+    // Lets Google Analytics / Meta Pixel / Tag Manager count a lead, if any of them is on the page.
+    try {
+      var low = Math.min.apply(null, res.cards.map(function (c) { return c.price || c.low || 0; }));
+      if (window.gtag) window.gtag('event', 'generate_lead', { currency: 'USD', value: low, form_name: 'water_heater_estimator' });
+      if (window.fbq) window.fbq('track', 'Lead', { currency: 'USD', value: low });
+      if (window.dataLayer) window.dataLayer.push({ event: 'estimator_lead', value: low });
+      if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'estimator_lead', value: low }, '*');
+    } catch (e) { /* tracking is optional */ }
+  }
+
+  function results(res) {
+    if (root.classList.contains('pe-fixed')) return resultsFixed(res);
+    progress(1); scrollTop(); track(res);
+    var phone = res.phone || cfg.phone;
+    var cards = res.cards.map(function (c) {
+      var rec = c.tier === res.recommended;
+      var price = c.siteVisit ? '<p class="pe-tprice pe-sv">' + esc(res.siteVisitText || 'Site visit needed') + '</p>'
+        : '<p class="pe-tprice">' + qtyTag(c) + (c.range ? money(c.low) + ' – ' + money(c.high) : money(c.price)) + '</p>';
+      return '<div class="pe-tcard' + (rec ? ' pe-rec' : '') + '">' + (rec ? '<span class="pe-badge">Recommended</span>' : '') +
+        '<div class="pe-tier">' + esc(c.tier) + '</div><div class="pe-prod">' + esc(c.product) + '</div>' + price +
+        (c.includes.length ? '<p class="pe-incl">Also includes: ' + esc(c.includes.join(', ')) + '</p>' : '') +
+        c.messages.map(function (m) { return '<p class="pe-cmsg">' + esc(m) + '</p>'; }).join('') +
+        ((c.included && c.included.length) ? '<details class="pe-wi"><summary>What\'s included</summary><ul>' +
+          c.included.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>' : '') +
+        (res.financing && c.price ? '<p class="pe-fin">or about ' + money(Engine.monthly(c.price, res.financing)) + '/mo*</p>' : '') +
+        (c.note ? '<p class="pe-cnote">' + esc(c.note) + '</p>' : '') + '</div>';
+    }).join('');
+    var rows = res.answers.map(function (a) { return '<div><span>' + esc(a.question) + '</span><span>' + esc(a.answer) + '</span></div>'; }).join('');
+    body.innerHTML = '<div class="pe-result">' +
+      '<p class="pe-q" style="margin-bottom:4px">Your options</p>' +
+      (res.thankYou ? '<p class="pe-sub">' + esc(res.thankYou) + '</p>' : '') +
+      (res.emailedTo ? '<p class="pe-mailed pe-noprint">✓ We emailed a copy to ' + esc(res.emailedTo) + '.</p>' : '') +
+      '<div class="pe-cards">' + cards + '</div>' +
+      (res.validUntil ? '<p class="pe-valid">Prices valid until ' + esc(res.validUntil) + '</p>' : '') +
+      (res.financingText ? '<p class="pe-fine" style="margin:0 0 14px">' + esc(res.financingText) +
+        (res.financing ? ' *Estimated payment based on ' + esc(res.financing.apr) + '% APR for ' + esc(res.financing.months) + ' months.' : '') + '</p>' : '') +
+      (res.bookingUrl ? '<a class="pe-btn" href="' + esc(res.bookingUrl) + '" target="_blank" rel="noopener">Book online</a>' : '') +
+      (phone ? '<a class="pe-btn' + (res.bookingUrl ? ' pe-ghost' : '') + '" href="' + esc(tel(phone)) + '">Call ' + esc(phone) + (res.bookingUrl ? '' : ' to book') + '</a>' : '') +
+      '<button class="pe-btn pe-ghost" id="pe-print">Print my options</button>' +
+      '<button class="pe-btn pe-ghost" id="pe-again">Start over</button>' +
+      '<details class="pe-summary" style="margin-top:16px"><summary>Your answers</summary>' + rows + '</details>' +
+      (res.disclaimer ? '<p class="pe-fine">' + esc(res.disclaimer) + '</p>' : '') + '</div>';
+    document.getElementById('pe-print').onclick = function () {
+      // Open every "What's included" list so it prints, then put them back.
+      var ds = body.querySelectorAll('details'), was = [];
+      ds.forEach(function (d) { was.push(d.open); d.open = true; });
+      setTimeout(function () {
+        try { window.print(); } catch (e) { console.error('Estimator:', e); }
+        ds.forEach(function (d, i) { d.open = was[i]; });
+      }, 50);
+    };
+    document.getElementById('pe-again').onclick = function () { answers = {}; history = []; chooseType(); };
+  }
+
+  // Fixed-size box: one option at a time, chosen with tabs, so it never needs to scroll.
+  function resultsFixed(res) {
+    progress(1); track(res);
+    var phone = res.phone || cfg.phone, cards = res.cards;
+    var sel = 0, showIncl = false;
+    cards.forEach(function (c, i) { if (c.tier === res.recommended) sel = i; });
+    function priceOf(c) {
+      return c.siteVisit ? esc(res.siteVisitText || 'Site visit needed') : c.range ? money(c.low) + '–' + money(c.high) : money(c.price);
+    }
+    function draw() {
+      var c = cards[sel];
+      var tabs = cards.map(function (x, i) {
+        return '<button class="pe-tab' + (i === sel ? ' pe-on' : '') + '" data-i="' + i + '">' + esc(x.tier) +
+          '<small>' + (x.qty && !x.siteVisit ? esc(x.qty) + ': ' : '') + priceOf(x) + '</small>' + (x.tier === res.recommended ? '<span class="pe-star">★ Recommended</span>' : '') + '</button>';
+      }).join('');
+      var price = c.siteVisit ? '<p class="pe-tprice pe-sv">' + esc(res.siteVisitText || 'Site visit needed') + '</p>' : '<p class="pe-tprice">' + qtyTag(c) + priceOf(c) + '</p>';
+      var card = '<div class="pe-one"><div class="pe-tier">' + esc(c.tier) + '</div><div class="pe-prod">' + esc(c.product) + '</div>' + price +
+        (res.financing && c.price ? '<p class="pe-fin">or about ' + money(Engine.monthly(c.price, res.financing)) + '/mo*</p>' : '') +
+        (c.includes.length ? '<p class="pe-incl">Also includes: ' + esc(c.includes.join(', ')) + '</p>' : '') +
+        c.messages.map(function (m) { return '<p class="pe-cmsg">' + esc(m) + '</p>'; }).join('') +
+        (c.note ? '<p class="pe-cnote">' + esc(c.note) + '</p>' : '') +
+        (c.included && c.included.length ? '<button class="pe-linkbtn" id="pe-incl">What\'s included ›</button>' : '') + '</div>';
+      if (showIncl) card = '<div class="pe-one"><div class="pe-tier">' + esc(c.tier) + ' · What\'s included</div><div class="pe-prod">' + esc(c.product) + '</div>' +
+        '<ul>' + c.included.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+        '<button class="pe-linkbtn" id="pe-incl">‹ Back to price</button></div>';
+      var info = [];
+      if (res.validUntil) info.push('Prices valid until ' + esc(res.validUntil));
+      if (res.emailedTo) info.push('A copy was emailed to you');
+      body.innerHTML =
+        '<div class="pe-tabs">' + tabs + '</div>' + card +
+        '<div class="pe-row">' +
+          (res.bookingUrl ? '<a class="pe-btn" href="' + esc(res.bookingUrl) + '" target="_blank" rel="noopener">Book online</a>' : '') +
+          (phone ? '<a class="pe-btn' + (res.bookingUrl ? ' pe-ghost' : '') + '" href="' + esc(tel(phone)) + '">Call now</a>' : '') +
+        '</div>' +
+        (info.length ? '<p class="pe-mini">' + info.join(' · ') + '</p>' : '') +
+        (res.financingText ? '<p class="pe-mini">' + esc(res.financingText) + (res.financing ? ' *Based on ' + esc(res.financing.apr) + '% APR for ' + esc(res.financing.months) + ' months.' : '') + '</p>' : '') +
+        '<div class="pe-links"><button id="pe-print">Print</button><button id="pe-again">Start over</button></div>' +
+        (res.disclaimer ? '<p class="pe-mini">' + esc(res.disclaimer) + '</p>' : '');
+      body.querySelectorAll('.pe-tab').forEach(function (b) { b.onclick = function () { sel = +b.dataset.i; showIncl = false; draw(); }; });
+      var ib = document.getElementById('pe-incl'); if (ib) ib.onclick = function () { showIncl = !showIncl; draw(); };
+      document.getElementById('pe-print').onclick = function () { try { window.print(); } catch (e) {} };
+      document.getElementById('pe-again').onclick = function () { answers = {}; history = []; chooseType(); };
+    }
+    draw();
+  }
+
+  // ---------- Job type + remodel builder ----------
+  var RM = null;
+  function chooseType() {
+    progress(0.02);
+    body.innerHTML = '<p class="pe-q" style="margin-bottom:16px">What kind of job is this?</p><div class="pe-opts">' +
+      '<button class="pe-opt" id="pe-t1">Service, repair, or replacement</button><button class="pe-opt" id="pe-t2">Remodel</button></div>';
+    document.getElementById('pe-t1').onclick = function () { answers = {}; history = []; showQuestion(nextIndex(0)); };
+    document.getElementById('pe-t2').onclick = function () { RM = { a: {}, order: [], demo: null, demoOrder: [] }; rmNext(); };
+  }
+  function rmNext() {
+    scrollTop();
+    if (RM.a.room === 'Kitchen') return rmKitchen();
+    var q = RMCore.nextQ(RM.a);
+    if (!q) return rmDemoAsk();
+    progress(Math.min(0.9, 0.05 + RM.order.length * 0.03));
+    var html = '<p class="pe-sub" style="margin-bottom:6px">Remodel · question ' + (RM.order.length + 1) + '</p><p class="pe-q" style="margin-bottom:16px">' + esc(q.text) + '</p>';
+    if (q.multi) {
+      html += '<div class="pe-opts">' + q.opts.map(function (o, k) { return '<label class="pe-opt" style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="pe-mf' + k + '" style="width:20px;height:20px">' + esc(o) + '</label>'; }).join('') + '</div>' +
+        '<p class="pe-err" id="pe-mferr"></p><button class="pe-btn" id="pe-mok">Next</button>';
+    } else html += '<div class="pe-opts">' + q.opts.map(function (o, k) { return '<button class="pe-opt" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div>';
+    body.innerHTML = html + '<button class="pe-back" id="pe-back">← Back</button>';
+    function done(v) { RM.a[q.id] = v; RM.order.push(q.id); rmNext(); }
+    if (q.multi) document.getElementById('pe-mok').onclick = function () {
+      var v = q.opts.filter(function (o, k) { return document.getElementById('pe-mf' + k).checked; });
+      if (!v.length) { document.getElementById('pe-mferr').textContent = 'Pick at least one.'; return; }
+      done(v);
+    };
+    else body.querySelectorAll('.pe-opt').forEach(function (b) { b.onclick = function () { done(q.opts[+b.dataset.k]); }; });
+    document.getElementById('pe-back').onclick = rmBack;
+  }
+  function rmBack() { if (!RM.order.length) return chooseType(); delete RM.a[RM.order.pop()]; rmNext(); }
+  function rmKitchen() {
+    var phone = cfg.phone;
+    body.innerHTML = '<p class="pe-q">Kitchen remodels</p><p class="pe-sub">Online kitchen remodel pricing is coming soon. Give us a call and we\'ll set up a walkthrough.</p>' +
+      (phone ? '<a class="pe-btn" href="' + esc(tel(phone)) + '">Call ' + esc(phone) + '</a>' : '') + '<button class="pe-back" id="pe-back">← Back</button>';
+    document.getElementById('pe-back').onclick = rmBack;
+  }
+  function rmDemoAsk() {
+    progress(0.9);
+    body.innerHTML = '<p class="pe-q" style="margin-bottom:6px">Do you need us to do any demo?</p><p class="pe-sub">Removing old toilets, faucets, countertops, fiberglass showers or tubs.</p><div class="pe-opts">' +
+      '<button class="pe-opt" id="pe-d1">Yes, price demo too</button><button class="pe-opt" id="pe-d0">No demo needed</button></div><button class="pe-back" id="pe-back">← Back</button>';
+    document.getElementById('pe-d1').onclick = function () { RM.demo = {}; RM.demoOrder = []; rmDemo(); };
+    document.getElementById('pe-d0').onclick = function () { RM.demo = null; rmContact(); };
+    document.getElementById('pe-back').onclick = rmBack;
+  }
+  function rmDemo() {
+    scrollTop();
+    var q = RMCore.nextDemo(RM.demo);
+    if (!q) { RM.demo._done = true; return rmContact(); }
+    body.innerHTML = '<p class="pe-sub" style="margin-bottom:6px">Demo</p><p class="pe-q" style="margin-bottom:16px">' + esc(q.text) + '</p><div class="pe-opts">' +
+      q.opts.map(function (o, k) { return '<button class="pe-opt" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div>' +
+      '<p class="pe-cnote">Tile shower, floor tile and drywall demo are not offered.</p><button class="pe-back" id="pe-back">← Back</button>';
+    body.querySelectorAll('.pe-opt').forEach(function (b) { b.onclick = function () { RM.demo[q.id] = q.opts[+b.dataset.k]; RM.demoOrder.push(q.id); rmDemo(); }; });
+    document.getElementById('pe-back').onclick = function () { if (RM.demoOrder.length) { delete RM.demo[RM.demoOrder.pop()]; rmDemo(); } else rmDemoAsk(); };
+  }
+  function rmContact() {
+    progress(0.95); scrollTop();
+    body.innerHTML = '<p class="pe-q">Your estimate is ready</p><p class="pe-sub">Enter your details to see it. We\'ll email you a copy.</p><div id="pe-form">' +
+      field('name', 'Full name', 'text', 'name') + field('email', 'Email', 'email', 'email') + field('phone', 'Phone', 'tel', 'tel') + field('address', 'Service address', 'text', 'street-address', 'Street, city, ZIP') +
+      '<div class="pe-hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<p class="pe-err" id="pe-formerr" style="margin:0 0 10px"></p><button class="pe-btn" type="button" id="pe-submit">See my estimate</button>' +
+      '<p class="pe-privacy">We only use this to contact you about your request.' + (cfg.privacyUrl ? ' <a href="' + esc(cfg.privacyUrl) + '" target="_blank" rel="noopener">Privacy policy</a>' : '') + '</p>' +
+      '</div><button class="pe-back" id="pe-back">← Back</button>';
+    document.getElementById('pe-back').onclick = function () { saveContact(); if (RM.demo) { RM.demo._done = false; if (RM.demoOrder.length) delete RM.demo[RM.demoOrder.pop()]; rmDemo(); } else rmDemoAsk(); };
+    document.getElementById('pe-submit').onclick = rmSubmit;
+  }
+  function rmSubmit() {
+    saveContact(); contact.source = contact.source || '';
+    document.getElementById('pe-formerr').textContent = '';
+    if (!validate()) return;
+    var btn = document.getElementById('pe-submit'); if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = 'Building your estimate…';
+    var demo = null; if (RM.demo && RM.demo._done) { demo = {}; RMCore.demoQs.forEach(function (q) { demo[q[0]] = RM.demo[q[0]]; }); }
+    submit({ mode: 'remodel', answers: RM.a, demo: demo, contact: contact, website: document.querySelector('#pe-form input[name=website]').value })
+      .then(function (res) {
+        if (!res || !res.ok) { btn.disabled = false; btn.textContent = 'See my estimate'; formError((res && res.error) || 'Something went wrong. Please try again.'); return; }
+        rmResults(res);
+      }).catch(function () { btn.disabled = false; btn.textContent = 'See my estimate'; formError('We couldn\'t reach our server. Please try again' + (cfg.phone ? ' or call ' + cfg.phone : '') + '.'); });
+  }
+  function rmResults(res) {
+    progress(1); scrollTop(); track({ cards: [{ price: res.total }] });
+    var td = 'style="padding:6px 4px;border-bottom:1px solid #e3e8ee;font-size:13px;vertical-align:top;text-align:left"', tn = 'style="padding:6px 4px;border-bottom:1px solid #e3e8ee;font-size:13px;text-align:right;white-space:nowrap"';
+    var rows = res.lines.map(function (x) { return '<tr><td ' + td + '>' + esc(x.t) + '</td><td ' + tn + '>' + money(x.r) + '</td><td ' + tn + '>' + money(x.f) + '</td></tr>'; }).join('');
+    var phone = res.phone || cfg.phone;
+    body.innerHTML = '<p class="pe-q" style="margin-bottom:4px">Your bathroom remodel estimate</p>' +
+      (res.emailedTo ? '<p class="pe-mailed">✓ We emailed a copy to ' + esc(res.emailedTo) + '.</p>' : '') +
+      '<table style="width:100%;border-collapse:collapse"><tr><th></th><th ' + tn + '>Rough-in</th><th ' + tn + '>Finish</th></tr>' + rows +
+      '<tr><td ' + td + '><b>Totals</b></td><td ' + tn + '><b>' + money(res.rough) + '</b></td><td ' + tn + '><b>' + money(res.finish) + '</b></td></tr></table>' +
+      (res.demo ? '<p class="pe-sub" style="margin:14px 0 4px;font-weight:700;color:#1d2733">Demo</p><table style="width:100%;border-collapse:collapse">' + res.demo.L.map(function (x) { return '<tr><td ' + td + '>' + esc(x.t) + '</td><td ' + tn + '>' + money(x.p) + '</td></tr>'; }).join('') +
+        '<tr><td ' + td + '><b>Demo total</b></td><td ' + tn + '><b>' + money(res.demo.tot) + '</b></td></tr></table>' : '') +
+      '<p class="pe-tprice" style="margin:14px 0 2px">' + money(res.total) + '</p><p class="pe-cnote">Rough-in ' + money(res.rough) + ' · Finish ' + money(res.finish) + (res.demo ? ' · Demo ' + money(res.demo.tot) : '') + '</p>' +
+      (res.visit && res.visit.length ? '<p class="pe-cmsg">Site visit needed to confirm: ' + esc(res.visit.join('; ')) + '</p>' : '') +
+      res.notes.map(function (n) { return '<p class="pe-cnote">' + esc(n) + '</p>'; }).join('') +
+      '<p class="pe-cnote">This is an estimate. We\'ll confirm the final price at a walkthrough.</p><div style="height:10px"></div>' +
+      (res.bookingUrl ? '<a class="pe-btn" href="' + esc(res.bookingUrl) + '" target="_blank" rel="noopener">Book a walkthrough</a>' : '') +
+      (phone ? '<a class="pe-btn' + (res.bookingUrl ? ' pe-ghost' : '') + '" href="' + esc(tel(phone)) + '">Call ' + esc(phone) + '</a>' : '') +
+      '<button class="pe-btn pe-ghost" id="pe-again">Start over</button>';
+    document.getElementById('pe-again').onclick = function () { RM = null; chooseType(); };
+  }
+
+  // ---------- Start ----------
+  function start() {
+    loading('Loading…');
+    getConfig().then(function (c) {
+      if (!c || !c.ok) throw new Error((c && c.error) || 'Could not load.');
+      cfg = c;
+      if (c.accentColor) root.style.setProperty('--pe-accent', c.accentColor);
+      document.getElementById('pe-biz').textContent = c.businessName || '';
+      if (c.title) document.getElementById('pe-title').textContent = c.title;
+      document.getElementById('pe-demo').hidden = !!SCRIPT_URL;
+      chooseType();
+    }).catch(function (err) {
+      console.error('Estimator:', err);
+      body.innerHTML = '<div class="pe-center"><p class="pe-q">The estimator couldn\'t load right now.</p><button class="pe-btn" id="pe-retry">Try again</button></div>';
+      document.getElementById('pe-retry').onclick = start;
+    });
+  }
+
+  // Demo data (only used when SCRIPT_URL is empty): a copy of your sheet.
+  var DEMO = null;
+
+  start();
+})();
+</script>
+</div>
+
+</body></html>
