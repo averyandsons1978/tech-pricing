@@ -267,6 +267,211 @@ var Engine = (function () {
 })();
 // ===== end engine =====
 
+var RMCore = (function () {
+  function esc(x) { return String(x == null ? '' : x); }
+  function money(n) { return '$' + Math.round(Number(n)).toLocaleString('en-US'); }
+  var RM_N = ['0', '1', '2', '3', '4'];
+  function rmQs(a) {
+    var q = [];
+    function add(id, text, opts, extra) { var o = { id: id, text: text, opts: opts }; for (var k in extra || {}) o[k] = extra[k]; q.push(o); }
+    add('room', 'Where is the remodel taking place?', ['Bathroom', 'Kitchen']);
+    if (a.room !== 'Bathroom') return q;
+    add('res', 'Is it a single-family or multi-family residence?', ['Single-family', 'Multi-family']);
+    add('floor', 'What floor is the work being done on?', ['1st floor', '2nd floor', '3rd floor or higher']);
+    if (a.floor === '1st floor') add('found', 'What is the foundation?', ['Slab', 'Crawl space', 'Raised house']);
+    if (a.found === 'Raised house') add('access', 'Will we work from underneath or cut the subfloor from above?', ['From underneath', 'Cut the subfloor from above']);
+    add('supply', 'What type of water supply pipe?', ['PEX', 'CPVC', 'Copper', 'Polybutylene', 'Galvanized', 'Not sure']);
+    add('drain', 'What type of drain pipe?', ['PVC', 'Cast iron', 'Not sure']);
+    add('n_toilet', 'How many toilets?', RM_N);
+    add('n_van', 'How many vanity faucets?', RM_N);
+    add('n_shower', 'How many showers (including tub/showers)?', RM_N.slice(0, 4));
+    add('n_garden', 'How many garden (drop-in) tubs?', RM_N.slice(0, 3));
+    add('n_fs', 'How many freestanding tubs?', RM_N.slice(0, 3));
+    add('n_bidet', 'How many bidets?', RM_N.slice(0, 3));
+    var D = rmDist(a);
+    function moveQs(key, label, n) {
+      for (var i = 1; i <= n; i++) {
+        var t = n > 1 ? label + ' ' + i : label;
+        add(key + i + '_mv', t + ': is it moving?', ['No', 'Yes']);
+        if (a[key + i + '_mv'] === 'Yes') add(key + i + '_d', t + ': how far?', D);
+        add(key + i + '_so', t + ': add a new shut-off valve?', ['No', 'Yes']);
+      }
+    }
+    moveQs('t', 'Toilet', +a.n_toilet || 0);
+    for (var v = 1; v <= (+a.n_van || 0); v++) {
+      var vt = (+a.n_van > 1) ? 'Vanity faucet ' + v : 'Vanity faucet';
+      add('v' + v + '_mv', vt + ': what is happening with it?', ['Staying put (plumbing not touched)', 'Just changing the height', 'Moving', 'New sink being added (single to double)']);
+      if (a['v' + v + '_mv'] === 'Moving') {
+        add('v' + v + '_wall', vt + ': is it moving to the same wall?', ['Same wall', 'Adjacent wall', 'Another wall (across the room)']);
+        if (a['v' + v + '_wall'] === 'Same wall' || (a['v' + v + '_wall'] === 'Adjacent wall' && rmFound(a) !== 'Slab')) add('v' + v + '_d', vt + ': how far?', ['1-3 ft', '3-5 ft', '6-10 ft', 'Over 10 ft']);
+        else if (a['v' + v + '_wall']) add('v' + v + '_d', vt + ': how far?', rmFound(a) === 'Slab' ? ['1-3 ft', '3-5 ft', '6-10 ft', 'Over 10 ft'] : D);
+      }
+      add('v' + v + '_so', vt + ': how many new shut-off valves?', ['0', '1', '2']);
+    }
+    if (+a.n_van) add('v_elim', 'Is a vanity sink being eliminated (capped off)?', ['No', '1', '2']);
+    for (var s = 1; s <= (+a.n_shower || 0); s++) {
+      var st = (+a.n_shower > 1) ? 'Shower ' + s : 'Shower', p = 's' + s;
+      add(p + '_type', st + ': what type is it?', ['Tub', 'Tub with walls (one-piece or surround)', 'Shower base (prefab pan)', 'Tile shower with tile walls']);
+      var ty = a[p + '_type'];
+      if (ty === 'Shower base (prefab pan)') {
+        add(p + '_size', st + ': what size is the base?', ['48" or smaller', 'Larger than 48"']);
+        add(p + '_dmv', st + ': is the drain moving more than 24"?', ['No', 'Yes']);
+      } else if (ty === 'Tile shower with tile walls') {
+        add(p + '_tdr', st + ': what is happening with the drain?', ['New drain body, pipe not moving', 'Moving within 12"', 'Moving more than 12"']);
+      } else if (ty) add(p + '_dmv', st + ': is the tub drain moving?', ['No', 'Yes']);
+      if (a[p + '_dmv'] === 'Yes' || a[p + '_tdr'] === 'Moving more than 12"') add(p + '_d', st + ': how far is the drain moving?', D);
+      add(p + '_fn', st + ': select the functions', ['Stationary (standard out of the wall head)', 'Rain head', 'Handheld', 'Body sprays'], { multi: true });
+      var fn = a[p + '_fn'] || [];
+      if (fn.indexOf('Handheld') >= 0) add(p + '_mount', st + ': will we mount the handheld slide bar or holster to the tile?', ['No', 'Yes']);
+      if (fn.indexOf('Body sprays') >= 0) add(p + '_sprays', st + ': how many body sprays?', ['1', '2', '3', '4', 'More than 4']);
+      if (fn.length > 1) add(p + '_ctrl', st + ': how will each function be controlled?', ['One diverter above the hot/cold valve', 'Each function gets its own volume control', 'Each function gets its own valve (hot/cold and volume)']);
+    }
+    for (var g = 1; g <= (+a.n_garden || 0); g++) {
+      var gt = (+a.n_garden > 1) ? 'Garden tub ' + g : 'Garden tub';
+      add('g' + g + '_dmv', gt + ': is the drain moving?', ['No', 'Yes']);
+      if (a['g' + g + '_dmv'] === 'Yes') add('g' + g + '_d', gt + ': how far?', D);
+    }
+    for (var f = 1; f <= (+a.n_fs || 0); f++) {
+      var ft = (+a.n_fs > 1) ? 'Freestanding tub ' + f : 'Freestanding tub';
+      add('f' + f + '_d', ft + ': how far is the drain moving?', ['Within 3 ft', '3-6 ft', '6-9 ft', 'More than 9 ft']);
+      add('f' + f + '_fill', ft + ': floor or wall mounted filler?', ['Wall mounted', 'Floor mounted']);
+    }
+    moveQs('b', 'Bidet', +a.n_bidet || 0);
+    return q;
+  }
+  function rmFound(a) { return a.floor && a.floor !== '1st floor' ? 'Upper' : a.found; }
+  function rmDist(a) { return rmFound(a) === 'Slab' ? ['1-3 ft', '3-6 ft', '6-9 ft', '10 ft or more'] : ['1-3 ft', '3-15 ft', 'More than 15 ft']; }
+  // rough-in price to move a toilet/drain the chosen distance on this foundation. Returns {p, visit, note}
+  function rmMove(a, P, d) {
+    var f = rmFound(a);
+    if (f === 'Slab') { var k = { '1-3 ft': '1-3', '3-6 ft': '3-6', '6-9 ft': '6-9', '10 ft or more': '10+', '3-5 ft': '3-6', '6-10 ft': '6-9', 'Over 10 ft': '10+' }[d]; return { p: P.slabMove[k], visit: k === '10+', slab: true }; }
+    if (d === 'More than 15 ft') return { p: 0, visit: true };
+    var k2 = d === '1-3 ft' ? '1-3' : '3-15';
+    if (f === 'Crawl space') return { p: P.crawlMove[k2] };
+    var cut = f === 'Upper' || a.access === 'Cut the subfloor from above';
+    return { p: (cut ? P.raisedCutMove : P.raisedMove)[k2], structural: f === 'Upper' };
+  }
+  function rmBuild(a, P) {
+    var L = [], notes = {}, visit = [], f = rmFound(a);
+    function line(t, r, fi) { L.push({ t: t, r: r || 0, f: fi || 0 }); }
+    function mv(label, d) { var m = rmMove(a, P, d); if (m.visit) visit.push(label + ' (' + d + ')'); if (m.slab) notes.slab = 1; if (m.structural) notes.struct = 1; if (f === 'Crawl space' && d === '3-15 ft') notes.c15 = 1; return m.p || 0; }
+    var shut = a.supply === 'PEX' ? P.shutPex : P.shutOther;
+    function so(label, n) { if (n > 0) line(label + ': ' + n + ' new shut-off valve' + (n > 1 ? 's' : ''), n * shut, 0); }
+    function fixt(key, n, name, finish) {
+      for (var i = 1; i <= n; i++) {
+        var nm = n > 1 ? name + ' ' + i : name, r = 0, lab = 'Install owner supplied ' + name.toLowerCase() + (n > 1 ? ' ' + i : '');
+        if (a[key + i + '_mv'] === 'Yes') { r = mv(nm, a[key + i + '_d']); lab += ' (move ' + a[key + i + '_d'].toLowerCase() + ')'; } else notes.flange = 1;
+        line(lab, r, finish); so(nm, a[key + i + '_so'] === 'Yes' ? 1 : 0);
+      }
+    }
+    fixt('t', +a.n_toilet || 0, 'Toilet', P.toiletFinish);
+    for (var v = 1; v <= (+a.n_van || 0); v++) {
+      var vn = (+a.n_van > 1) ? ' ' + v : '', m = a['v' + v + '_mv'], r = 0, lab = 'Install owner supplied vanity faucet and drain' + vn;
+      if (m === 'Just changing the height') { r = P.vanSameWall['1-3']; lab += ' (height change)'; }
+      else if (m === 'New sink being added (single to double)') { r = P.vanAdd; lab += ' (new sink added: both moved 1-3 ft)'; }
+      else if (m === 'Moving') {
+        var w = a['v' + v + '_wall'], d = a['v' + v + '_d'];
+        if (w === 'Same wall' || (w === 'Adjacent wall' && (f !== 'Slab' || d === '1-3 ft'))) {
+          if (d === 'Over 10 ft') visit.push('Vanity' + vn + ' (over 10 ft)'); else r = P.vanSameWall[{ '1-3 ft': '1-3', '3-5 ft': '3-5', '6-10 ft': '6-10' }[d]];
+        } else r = mv('Vanity' + vn, d);
+        lab += ' (move ' + d + ', ' + w.toLowerCase() + ')';
+      }
+      line(lab, r, P.vanFinish); so('Vanity' + vn, +a['v' + v + '_so'] || 0);
+    }
+    var el = +a.v_elim || 0; if (el) line('Eliminate ' + el + ' vanity sink' + (el > 1 ? 's' : '') + ' (cap drain and supply)', el * P.vanElim, 0);
+    for (var s = 1; s <= (+a.n_shower || 0); s++) {
+      var p = 's' + s, sn = (+a.n_shower > 1) ? ' ' + s : '', ty = a[p + '_type'], fn = a[p + '_fn'] || [], tubish = /^Tub/.test(ty);
+      if (ty === 'Tub') line('Install owner supplied tub with owner supplied waste and overflow' + sn, P.tub, 0);
+      else if (/^Tub with walls/.test(ty)) line('Install owner supplied tub with walls, waste and overflow' + sn, P.tubWalls, 0);
+      else if (/^Shower base/.test(ty)) { if (a[p + '_size'] === 'Larger than 48"') visit.push('Shower base' + sn + ' larger than 48"'); line('Set owner supplied shower base' + sn + ' (moves drain up to 24")', P.base, 0); }
+      else if (/^Tile/.test(ty)) { notes.tile = 1; var td = a[p + '_tdr'];
+        if (td === 'New drain body, pipe not moving') line('Install new shower drain body' + sn + ' for the tile setter', P.tileDrainBody, 0);
+        else if (td === 'Moving within 12"') line('Move shower drain' + sn + ' within 12"', P.tileDrain12, 0); }
+      if (a[p + '_d']) line('Move shower' + sn + ' drain ' + a[p + '_d'], mv('Shower' + sn + ' drain', a[p + '_d']), 0);
+      line('Install owner supplied shower valve' + sn + ' and trim' + (tubish ? ' with tub spout' : ''), P.valve, tubish ? P.trimSpout : P.trim);
+      if (fn.indexOf('Rain head') >= 0) line('Rain head' + sn + ': rough-in, install owner supplied head and down rod', P.rainRough, P.rainFinish);
+      if (fn.indexOf('Handheld') >= 0) line('Handheld' + sn + ': rough-in, install owner supplied handheld' + (a[p + '_mount'] === 'Yes' ? ' and mount slide bar or holster to tile' : ''), P.handRough, P.handFinish + (a[p + '_mount'] === 'Yes' ? P.handMount : 0));
+      if (fn.indexOf('Body sprays') >= 0) { var ns = a[p + '_sprays']; if (ns === 'More than 4') visit.push('More than 4 body sprays'); else line(ns + ' body spray' + (ns > 1 ? 's' : '') + sn + ' with pressure-balance loop (owner supplied)', P.sprayRough, P.sprayFinish * (+ns || 0)); }
+      var c = a[p + '_ctrl'], n = fn.length;
+      if (c && /diverter/.test(c)) line('Diverter' + sn + ' (owner supplied)', P.ctrlRough, P.ctrlFinish);
+      else if (c && /volume/.test(c)) line(n + ' volume controls' + sn + ' (owner supplied)', n * P.ctrlRough, n * P.ctrlFinish);
+      else if (c && /own valve/.test(c)) line((n - 1) + ' extra valve' + (n > 2 ? 's' : '') + sn + ' (owner supplied, one per function)', (n - 1) * P.ctrlRough, (n - 1) * P.ctrlFinish);
+    }
+    for (var g = 1; g <= (+a.n_garden || 0); g++) {
+      var gn = (+a.n_garden > 1) ? ' ' + g : '';
+      line('Install owner supplied drop-in garden tub' + gn + ' with waste and overflow', P.garden, 0);
+      if (a['g' + g + '_d']) line('Move garden tub' + gn + ' drain ' + a['g' + g + '_d'], mv('Garden tub' + gn + ' drain', a['g' + g + '_d']), 0);
+      line('Install owner supplied Roman tub filler' + gn, P.romanRough, P.romanFinish);
+    }
+    for (var t = 1; t <= (+a.n_fs || 0); t++) {
+      var tn = (+a.n_fs > 1) ? ' ' + t : '', d2 = a['f' + t + '_d'], steps = { 'Within 3 ft': 0, '3-6 ft': 1, '6-9 ft': 2 }[d2];
+      if (d2 === 'More than 9 ft') { visit.push('Freestanding tub' + tn + ' drain more than 9 ft'); steps = 2; }
+      if (f === 'Slab') notes.slab = 1;
+      line('Freestanding tub' + tn + ': move drain (' + d2 + ') and supply EZ rough-in drain', P.fsDrain + (f === 'Slab' ? P.fsSlab : 0) + steps * P.fsPer3ft, 0);
+      line('Install owner supplied freestanding tub' + tn + ' after tile', 0, P.fsInstall);
+      if (a['f' + t + '_fill'] === 'Floor mounted') line('Install owner supplied floor mounted tub filler' + tn, P.fsFloorRough, P.fsFloorFinish);
+      else line('Install owner supplied wall mounted tub filler' + tn + ' (set at height and centered)', P.fsWallRough, P.fsWallFinish);
+    }
+    fixt('b', +a.n_bidet || 0, 'Bidet', P.bidetFinish);
+    var N = [];
+    if (notes.flange) N.push('Toilet/bidet flanges will be inspected for breaks. Flange repair is an additional $75 if needed.');
+    if (notes.slab) N.push('Slab work assumes an onsite dumpster for concrete disposal. Concrete patch and vapor barrier not included.');
+    if (notes.c15) N.push('Moves over 15 feet need a site visit.');
+    if (notes.struct) N.push('Upper-floor prices don\'t include unforeseen structural obstacles (joists, beams). We\'ll quote them before going further.');
+    if (notes.tile) N.push('Pan liner and linear drains are installed by the tile setter.');
+    if (a.res === 'Multi-family') N.push('Multi-family: we recommend a site visit to check firewalls, shared lines and HOA rules.');
+    if (a.supply === 'Polybutylene' || a.supply === 'Galvanized') N.push(a.supply + ' supply: we recommend replacing the bathroom water lines while the walls are open.');
+    if (a.drain === 'Cast iron') N.push('Cast iron drain: we recommend replacing it with PVC while it\'s open.');
+    N.push('Supply moves are done in PEX, with transitions from copper or CPVC as needed. All fixtures are owner supplied. Permit included.');
+    return { L: L, N: N, visit: visit };
+  }
+  function rmDemoLines(D, P) {
+    if (!D || !D._done) return null;
+    var L = [], sum = 0, names = { toilet: 'Remove toilet', faucet: 'Remove faucet', counter: 'Remove countertop', fgShower: 'Demo fiberglass shower or tub/shower unit', tub: 'Remove tub' };
+    for (var k in names) { var n = +D[k] || 0; if (n) { L.push({ t: names[k] + (n > 1 ? ' (x' + n + ')' : ''), p: n * P.demo[k] }); sum += n * P.demo[k]; } }
+    var min = sum && sum < P.demoMin ? P.demoMin - sum : 0; if (min) L.push({ t: 'Demo minimum adjustment ($' + P.demoMin + ' minimum)', p: min });
+    if (D.dumpster === 'We haul it away') L.push({ t: 'Off-site disposal (haul away)', p: P.haul });
+    var tot = L.reduce(function (s, x) { return s + x.p; }, 0);
+    return { L: L, tot: tot, counter: +D.counter > 0 };
+  }
+  function rmText(a, D, P) {
+    var b = rmBuild(a, P), dm = rmDemoLines(D, P), R = 0, F = 0, out = ['Avery & Sons bathroom remodel estimate', ''];
+    b.L.forEach(function (x) { R += x.r; F += x.f; out.push('- ' + x.t + ': rough-in ' + money(x.r) + ', finish ' + money(x.f)); });
+    out.push('', 'Rough-in total: ' + money(R), 'Finish total: ' + money(F));
+    if (dm && dm.L.length) { out.push('', 'Demo:'); dm.L.forEach(function (x) { out.push('- ' + x.t + ': ' + money(x.p)); }); out.push('Demo total: ' + money(dm.tot)); }
+    out.push('', 'Total: ' + money(R + F + (dm ? dm.tot : 0)));
+    if (b.visit.length) out.push('', 'Site visit needed to confirm: ' + b.visit.join('; '));
+    out.push(''); b.N.forEach(function (n) { out.push('* ' + n); });
+    if (dm && dm.counter) out.push('* Not responsible for incidental wall damage when removing countertops.');
+    return out.join('\n');
+  }
+  var DEMO_QS = [
+    ['toilet', 'How many toilets to remove?', RM_N], ['faucet', 'How many faucets to remove?', RM_N], ['counter', 'How many countertops to remove?', RM_N.slice(0, 3)],
+    ['fgShower', 'How many fiberglass showers or tub/shower units to demo?', RM_N.slice(0, 3)], ['tub', 'How many tubs (fiberglass or drop-in) to remove?', RM_N.slice(0, 3)],
+    ['dumpster', 'Is there a dumpster on site, or are we hauling it away?', ['Dumpster on site', 'We haul it away']]];
+  function nextQ(a) { var qs = rmQs(a); for (var i = 0; i < qs.length; i++) if (a[qs[i].id] == null) return qs[i]; return null; }
+  function nextDemo(D) { for (var i = 0; i < DEMO_QS.length; i++) if (D[DEMO_QS[i][0]] == null) return { id: DEMO_QS[i][0], text: DEMO_QS[i][1], opts: DEMO_QS[i][2] }; return null; }
+  // Keep only answers to questions that are still asked (guards against stale or forged answers)
+  function clean(a) { var out = {}, guard = 0, q; while ((q = nextQ(out)) && guard++ < 200) { var v = a[q.id]; if (v == null) break; if (q.multi) { if (!Array.isArray(v)) break; v = v.filter(function (x) { return q.opts.indexOf(x) >= 0; }); if (!v.length) break; } else if (q.opts.indexOf(v) < 0) break; out[q.id] = v; } return out; }
+  function complete(a) { return !nextQ(a) && a.room === 'Bathroom'; }
+  return { qs: rmQs, nextQ: nextQ, nextDemo: nextDemo, demoQs: DEMO_QS, build: rmBuild, demoLines: rmDemoLines, text: rmText, clean: clean, complete: complete, money: money };
+})();
+
+var RM_PRICES = {
+    toiletFinish: 290, flangeRepair: 75, bidetFinish: 425,
+    slabMove: { '1-3': 850, '3-6': 1150, '6-9': 1450, '10+': 1750 },        // toilet / drain moves on a slab (10+ = site visit)
+    crawlMove: { '1-3': 450, '3-15': 750 },                                     // crawl space (over 15 ft = site visit)
+    raisedMove: { '1-3': 675, '3-15': 1125 }, raisedCutMove: { '1-3': 675, '3-15': 1238 }, // raised house / upper floors
+    vanFinish: 250, vanSameWall: { '1-3': 450, '3-5': 650, '6-10': 850 }, vanAdd: 900, vanElim: 125,
+    valve: 450, trim: 185, trimSpout: 225,
+    tub: 1250, tubWalls: 1650, base: 450, tileDrainBody: 225, tileDrain12: 400,
+    rainRough: 225, rainFinish: 125, handRough: 165, handFinish: 125, handMount: 125,
+    sprayRough: 325, sprayFinish: 125, ctrlRough: 175, ctrlFinish: 75,
+    fsDrain: 550, fsSlab: 200, fsPer3ft: 200, fsWallRough: 450, fsWallFinish: 185, fsFloorRough: 475, fsFloorFinish: 270, fsInstall: 350,
+    garden: 1250, romanRough: 650, romanFinish: 175,
+    shutPex: 75, shutOther: 85,
+    demo: { toilet: 50, faucet: 75, fgShower: 500, tub: 400, counter: 125 }, demoMin: 225, haul: 400
+  };
 (function () {
   var app = document.getElementById('app'), K = { cfg: 'as_tech_cfg', data: 'as_tech_data', out: 'as_tech_outbox', recent: 'as_tech_recent' };
   function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -438,117 +643,20 @@ var Engine = (function () {
       home();
     };
   }
-  // ----- remodel price builder (bathroom) -----
-  // All fixtures are owner supplied. Every line has a rough-in price and a finish price.
-  var RM_P = {
-    toiletFinish: 290, flangeRepair: 75, bidetFinish: 425,
-    slabMove: { '1-3': 850, '3-6': 1150, '6-9': 1450, '10+': 1750 },        // toilet / drain moves on a slab (10+ = site visit)
-    crawlMove: { '1-3': 450, '3-15': 750 },                                     // crawl space (over 15 ft = site visit)
-    raisedMove: { '1-3': 675, '3-15': 1125 }, raisedCutMove: { '1-3': 675, '3-15': 1238 }, // raised house / upper floors
-    vanFinish: 250, vanSameWall: { '1-3': 450, '3-5': 650, '6-10': 850 }, vanAdd: 900, vanElim: 125,
-    valve: 450, trim: 185, trimSpout: 225,
-    tub: 1250, tubWalls: 1650, base: 450, tileDrainBody: 225, tileDrain12: 400,
-    rainRough: 225, rainFinish: 125, handRough: 165, handFinish: 125, handMount: 125,
-    sprayRough: 325, sprayFinish: 125, ctrlRough: 175, ctrlFinish: 75,
-    fsDrain: 550, fsSlab: 200, fsPer3ft: 200, fsWallRough: 450, fsWallFinish: 185, fsFloorRough: 475, fsFloorFinish: 270, fsInstall: 350,
-    garden: 1250, romanRough: 650, romanFinish: 175,
-    shutPex: 75, shutOther: 85,
-    demo: { toilet: 50, faucet: 75, fgShower: 500, tub: 400, counter: 125 }, demoMin: 225, haul: 400
-  };
+  // ----- remodel price builder (bathroom): questions and prices come from RMCore; prices from the server when available -----
   var RM = null;
+  function rmP() { return (DATA && DATA.remodel) || RM_PRICES; }
   function quoteType() {
     show('quote', 'New quote', '<div class="card"><h2 style="margin-bottom:14px">What kind of job?</h2>' +
       '<button class="opt" id="qt1">Service, repair, or replacement</button><button class="opt" id="qt2">Remodel</button>' +
       '<button class="back" id="bk">← Cancel</button></div>');
     document.getElementById('qt1').onclick = function () { startQuote(); };
-    document.getElementById('qt2').onclick = function () { RM = { a: {}, order: [] }; rmNext(); };
+    document.getElementById('qt2').onclick = function () { RM = { a: {}, order: [], demo: null, demoOrder: [] }; rmNext(); };
     document.getElementById('bk').onclick = home;
-  }
-  var RM_N = ['0', '1', '2', '3', '4'];
-  function rmQs() {
-    var a = RM.a, q = [];
-    function add(id, text, opts, extra) { var o = { id: id, text: text, opts: opts }; for (var k in extra || {}) o[k] = extra[k]; q.push(o); }
-    add('room', 'Where is the remodel taking place?', ['Bathroom', 'Kitchen']);
-    if (a.room !== 'Bathroom') return q;
-    add('res', 'Is it a single-family or multi-family residence?', ['Single-family', 'Multi-family']);
-    add('floor', 'What floor is the work being done on?', ['1st floor', '2nd floor', '3rd floor or higher']);
-    if (a.floor === '1st floor') add('found', 'What is the foundation?', ['Slab', 'Crawl space', 'Raised house']);
-    if (a.found === 'Raised house') add('access', 'Will we work from underneath or cut the subfloor from above?', ['From underneath', 'Cut the subfloor from above']);
-    add('supply', 'What type of water supply pipe?', ['PEX', 'CPVC', 'Copper', 'Polybutylene', 'Galvanized', 'Not sure']);
-    add('drain', 'What type of drain pipe?', ['PVC', 'Cast iron', 'Not sure']);
-    add('n_toilet', 'How many toilets?', RM_N);
-    add('n_van', 'How many vanity faucets?', RM_N);
-    add('n_shower', 'How many showers (including tub/showers)?', RM_N.slice(0, 4));
-    add('n_garden', 'How many garden (drop-in) tubs?', RM_N.slice(0, 3));
-    add('n_fs', 'How many freestanding tubs?', RM_N.slice(0, 3));
-    add('n_bidet', 'How many bidets?', RM_N.slice(0, 3));
-    var D = rmDist();
-    function moveQs(key, label, n) {
-      for (var i = 1; i <= n; i++) {
-        var t = n > 1 ? label + ' ' + i : label;
-        add(key + i + '_mv', t + ': is it moving?', ['No', 'Yes']);
-        if (a[key + i + '_mv'] === 'Yes') add(key + i + '_d', t + ': how far?', D);
-        add(key + i + '_so', t + ': add a new shut-off valve?', ['No', 'Yes']);
-      }
-    }
-    moveQs('t', 'Toilet', +a.n_toilet || 0);
-    for (var v = 1; v <= (+a.n_van || 0); v++) {
-      var vt = (+a.n_van > 1) ? 'Vanity faucet ' + v : 'Vanity faucet';
-      add('v' + v + '_mv', vt + ': what is happening with it?', ['Staying put (plumbing not touched)', 'Just changing the height', 'Moving', 'New sink being added (single to double)']);
-      if (a['v' + v + '_mv'] === 'Moving') {
-        add('v' + v + '_wall', vt + ': is it moving to the same wall?', ['Same wall', 'Adjacent wall', 'Another wall (across the room)']);
-        if (a['v' + v + '_wall'] === 'Same wall' || (a['v' + v + '_wall'] === 'Adjacent wall' && rmFound() !== 'Slab')) add('v' + v + '_d', vt + ': how far?', ['1-3 ft', '3-5 ft', '6-10 ft', 'Over 10 ft']);
-        else if (a['v' + v + '_wall']) add('v' + v + '_d', vt + ': how far?', rmFound() === 'Slab' ? ['1-3 ft', '3-5 ft', '6-10 ft', 'Over 10 ft'] : D);
-      }
-      add('v' + v + '_so', vt + ': how many new shut-off valves?', ['0', '1', '2']);
-    }
-    if (+a.n_van) add('v_elim', 'Is a vanity sink being eliminated (capped off)?', ['No', '1', '2']);
-    for (var s = 1; s <= (+a.n_shower || 0); s++) {
-      var st = (+a.n_shower > 1) ? 'Shower ' + s : 'Shower', p = 's' + s;
-      add(p + '_type', st + ': what type is it?', ['Tub', 'Tub with walls (one-piece or surround)', 'Shower base (prefab pan)', 'Tile shower with tile walls']);
-      var ty = a[p + '_type'];
-      if (ty === 'Shower base (prefab pan)') {
-        add(p + '_size', st + ': what size is the base?', ['48" or smaller', 'Larger than 48"']);
-        add(p + '_dmv', st + ': is the drain moving more than 24"?', ['No', 'Yes']);
-      } else if (ty === 'Tile shower with tile walls') {
-        add(p + '_tdr', st + ': what is happening with the drain?', ['New drain body, pipe not moving', 'Moving within 12"', 'Moving more than 12"']);
-      } else if (ty) add(p + '_dmv', st + ': is the tub drain moving?', ['No', 'Yes']);
-      if (a[p + '_dmv'] === 'Yes' || a[p + '_tdr'] === 'Moving more than 12"') add(p + '_d', st + ': how far is the drain moving?', D);
-      add(p + '_fn', st + ': select the functions', ['Stationary (standard out of the wall head)', 'Rain head', 'Handheld', 'Body sprays'], { multi: true });
-      var fn = a[p + '_fn'] || [];
-      if (fn.indexOf('Handheld') >= 0) add(p + '_mount', st + ': will we mount the handheld slide bar or holster to the tile?', ['No', 'Yes']);
-      if (fn.indexOf('Body sprays') >= 0) add(p + '_sprays', st + ': how many body sprays?', ['1', '2', '3', '4', 'More than 4']);
-      if (fn.length > 1) add(p + '_ctrl', st + ': how will each function be controlled?', ['One diverter above the hot/cold valve', 'Each function gets its own volume control', 'Each function gets its own valve (hot/cold and volume)']);
-    }
-    for (var g = 1; g <= (+a.n_garden || 0); g++) {
-      var gt = (+a.n_garden > 1) ? 'Garden tub ' + g : 'Garden tub';
-      add('g' + g + '_dmv', gt + ': is the drain moving?', ['No', 'Yes']);
-      if (a['g' + g + '_dmv'] === 'Yes') add('g' + g + '_d', gt + ': how far?', D);
-    }
-    for (var f = 1; f <= (+a.n_fs || 0); f++) {
-      var ft = (+a.n_fs > 1) ? 'Freestanding tub ' + f : 'Freestanding tub';
-      add('f' + f + '_d', ft + ': how far is the drain moving?', ['Within 3 ft', '3-6 ft', '6-9 ft', 'More than 9 ft']);
-      add('f' + f + '_fill', ft + ': floor or wall mounted filler?', ['Wall mounted', 'Floor mounted']);
-    }
-    moveQs('b', 'Bidet', +a.n_bidet || 0);
-    return q;
-  }
-  function rmFound() { var a = RM.a; return a.floor && a.floor !== '1st floor' ? 'Upper' : a.found; }
-  function rmDist() { return rmFound() === 'Slab' ? ['1-3 ft', '3-6 ft', '6-9 ft', '10 ft or more'] : ['1-3 ft', '3-15 ft', 'More than 15 ft']; }
-  // rough-in price to move a toilet/drain the chosen distance on this foundation. Returns {p, visit, note}
-  function rmMove(d) {
-    var f = rmFound(), a = RM.a;
-    if (f === 'Slab') { var k = { '1-3 ft': '1-3', '3-6 ft': '3-6', '6-9 ft': '6-9', '10 ft or more': '10+', '3-5 ft': '3-6', '6-10 ft': '6-9', 'Over 10 ft': '10+' }[d]; return { p: RM_P.slabMove[k], visit: k === '10+', slab: true }; }
-    if (d === 'More than 15 ft') return { p: 0, visit: true };
-    var k2 = d === '1-3 ft' ? '1-3' : '3-15';
-    if (f === 'Crawl space') return { p: RM_P.crawlMove[k2] };
-    var cut = f === 'Upper' || a.access === 'Cut the subfloor from above';
-    return { p: (cut ? RM_P.raisedCutMove : RM_P.raisedMove)[k2], structural: f === 'Upper' };
   }
   function rmNext() {
     if (RM.a.room === 'Kitchen') return rmKitchen();
-    var qs = rmQs(), q = null;
-    for (var i = 0; i < qs.length; i++) if (RM.a[qs[i].id] == null) { q = qs[i]; break; }
+    var q = RMCore.nextQ(RM.a);
     if (!q) return rmResults();
     var html = '<div class="card"><p class="muted" style="margin:0 0 6px">Remodel · question ' + (RM.order.length + 1) + '</p><h2 style="margin-bottom:14px">' + esc(q.text) + '</h2>';
     if (q.multi) {
@@ -571,135 +679,61 @@ var Engine = (function () {
     show('quote', 'Remodel', '<div class="card"><h2>Kitchen remodel</h2><p>Kitchen remodel pricing is coming soon. Book a walkthrough for now.</p><button class="back" id="bk">← Back</button></div>');
     document.getElementById('bk').onclick = rmBack;
   }
-  function rmBuild() {
-    var a = RM.a, L = [], notes = {}, visit = [], f = rmFound();
-    function line(t, r, fi) { L.push({ t: t, r: r || 0, f: fi || 0 }); }
-    function mv(label, d) { var m = rmMove(d); if (m.visit) visit.push(label + ' (' + d + ')'); if (m.slab) notes.slab = 1; if (m.structural) notes.struct = 1; if (f === 'Crawl space' && d === '3-15 ft') notes.c15 = 1; return m.p || 0; }
-    var shut = a.supply === 'PEX' ? RM_P.shutPex : RM_P.shutOther;
-    function so(label, n) { if (n > 0) line(label + ': ' + n + ' new shut-off valve' + (n > 1 ? 's' : ''), n * shut, 0); }
-    function fixt(key, n, name, finish) {
-      for (var i = 1; i <= n; i++) {
-        var nm = n > 1 ? name + ' ' + i : name, r = 0, lab = 'Install owner supplied ' + name.toLowerCase() + (n > 1 ? ' ' + i : '');
-        if (a[key + i + '_mv'] === 'Yes') { r = mv(nm, a[key + i + '_d']); lab += ' (move ' + a[key + i + '_d'].toLowerCase() + ')'; } else notes.flange = 1;
-        line(lab, r, finish); so(nm, a[key + i + '_so'] === 'Yes' ? 1 : 0);
-      }
-    }
-    fixt('t', +a.n_toilet || 0, 'Toilet', RM_P.toiletFinish);
-    for (var v = 1; v <= (+a.n_van || 0); v++) {
-      var vn = (+a.n_van > 1) ? ' ' + v : '', m = a['v' + v + '_mv'], r = 0, lab = 'Install owner supplied vanity faucet and drain' + vn;
-      if (m === 'Just changing the height') { r = RM_P.vanSameWall['1-3']; lab += ' (height change)'; }
-      else if (m === 'New sink being added (single to double)') { r = RM_P.vanAdd; lab += ' (new sink added: both moved 1-3 ft)'; }
-      else if (m === 'Moving') {
-        var w = a['v' + v + '_wall'], d = a['v' + v + '_d'];
-        if (w === 'Same wall' || (w === 'Adjacent wall' && (f !== 'Slab' || d === '1-3 ft'))) {
-          if (d === 'Over 10 ft') visit.push('Vanity' + vn + ' (over 10 ft)'); else r = RM_P.vanSameWall[{ '1-3 ft': '1-3', '3-5 ft': '3-5', '6-10 ft': '6-10' }[d]];
-        } else r = mv('Vanity' + vn, d);
-        lab += ' (move ' + d + ', ' + w.toLowerCase() + ')';
-      }
-      line(lab, r, RM_P.vanFinish); so('Vanity' + vn, +a['v' + v + '_so'] || 0);
-    }
-    var el = +a.v_elim || 0; if (el) line('Eliminate ' + el + ' vanity sink' + (el > 1 ? 's' : '') + ' (cap drain and supply)', el * RM_P.vanElim, 0);
-    for (var s = 1; s <= (+a.n_shower || 0); s++) {
-      var p = 's' + s, sn = (+a.n_shower > 1) ? ' ' + s : '', ty = a[p + '_type'], fn = a[p + '_fn'] || [], tubish = /^Tub/.test(ty);
-      if (ty === 'Tub') line('Install owner supplied tub with owner supplied waste and overflow' + sn, RM_P.tub, 0);
-      else if (/^Tub with walls/.test(ty)) line('Install owner supplied tub with walls, waste and overflow' + sn, RM_P.tubWalls, 0);
-      else if (/^Shower base/.test(ty)) { if (a[p + '_size'] === 'Larger than 48"') visit.push('Shower base' + sn + ' larger than 48"'); line('Set owner supplied shower base' + sn + ' (moves drain up to 24")', RM_P.base, 0); }
-      else if (/^Tile/.test(ty)) { notes.tile = 1; var td = a[p + '_tdr'];
-        if (td === 'New drain body, pipe not moving') line('Install new shower drain body' + sn + ' for the tile setter', RM_P.tileDrainBody, 0);
-        else if (td === 'Moving within 12"') line('Move shower drain' + sn + ' within 12"', RM_P.tileDrain12, 0); }
-      if (a[p + '_d']) line('Move shower' + sn + ' drain ' + a[p + '_d'], mv('Shower' + sn + ' drain', a[p + '_d']), 0);
-      line('Install owner supplied shower valve' + sn + ' and trim' + (tubish ? ' with tub spout' : ''), RM_P.valve, tubish ? RM_P.trimSpout : RM_P.trim);
-      if (fn.indexOf('Rain head') >= 0) line('Rain head' + sn + ': rough-in, install owner supplied head and down rod', RM_P.rainRough, RM_P.rainFinish);
-      if (fn.indexOf('Handheld') >= 0) line('Handheld' + sn + ': rough-in, install owner supplied handheld' + (a[p + '_mount'] === 'Yes' ? ' and mount slide bar or holster to tile' : ''), RM_P.handRough, RM_P.handFinish + (a[p + '_mount'] === 'Yes' ? RM_P.handMount : 0));
-      if (fn.indexOf('Body sprays') >= 0) { var ns = a[p + '_sprays']; if (ns === 'More than 4') visit.push('More than 4 body sprays'); else line(ns + ' body spray' + (ns > 1 ? 's' : '') + sn + ' with pressure-balance loop (owner supplied)', RM_P.sprayRough, RM_P.sprayFinish * (+ns || 0)); }
-      var c = a[p + '_ctrl'], n = fn.length;
-      if (c && /diverter/.test(c)) line('Diverter' + sn + ' (owner supplied)', RM_P.ctrlRough, RM_P.ctrlFinish);
-      else if (c && /volume/.test(c)) line(n + ' volume controls' + sn + ' (owner supplied)', n * RM_P.ctrlRough, n * RM_P.ctrlFinish);
-      else if (c && /own valve/.test(c)) line((n - 1) + ' extra valve' + (n > 2 ? 's' : '') + sn + ' (owner supplied, one per function)', (n - 1) * RM_P.ctrlRough, (n - 1) * RM_P.ctrlFinish);
-    }
-    for (var g = 1; g <= (+a.n_garden || 0); g++) {
-      var gn = (+a.n_garden > 1) ? ' ' + g : '';
-      line('Install owner supplied drop-in garden tub' + gn + ' with waste and overflow', RM_P.garden, 0);
-      if (a['g' + g + '_d']) line('Move garden tub' + gn + ' drain ' + a['g' + g + '_d'], mv('Garden tub' + gn + ' drain', a['g' + g + '_d']), 0);
-      line('Install owner supplied Roman tub filler' + gn, RM_P.romanRough, RM_P.romanFinish);
-    }
-    for (var t = 1; t <= (+a.n_fs || 0); t++) {
-      var tn = (+a.n_fs > 1) ? ' ' + t : '', d2 = a['f' + t + '_d'], steps = { 'Within 3 ft': 0, '3-6 ft': 1, '6-9 ft': 2 }[d2];
-      if (d2 === 'More than 9 ft') { visit.push('Freestanding tub' + tn + ' drain more than 9 ft'); steps = 2; }
-      if (f === 'Slab') notes.slab = 1;
-      line('Freestanding tub' + tn + ': move drain (' + d2 + ') and supply EZ rough-in drain', RM_P.fsDrain + (f === 'Slab' ? RM_P.fsSlab : 0) + steps * RM_P.fsPer3ft, 0);
-      line('Install owner supplied freestanding tub' + tn + ' after tile', 0, RM_P.fsInstall);
-      if (a['f' + t + '_fill'] === 'Floor mounted') line('Install owner supplied floor mounted tub filler' + tn, RM_P.fsFloorRough, RM_P.fsFloorFinish);
-      else line('Install owner supplied wall mounted tub filler' + tn + ' (set at height and centered)', RM_P.fsWallRough, RM_P.fsWallFinish);
-    }
-    fixt('b', +a.n_bidet || 0, 'Bidet', RM_P.bidetFinish);
-    var N = [];
-    if (notes.flange) N.push('Toilet/bidet flanges will be inspected for breaks. Flange repair is an additional $75 if needed.');
-    if (notes.slab) N.push('Slab work assumes an onsite dumpster for concrete disposal. Concrete patch and vapor barrier not included.');
-    if (notes.c15) N.push('Moves over 15 feet need a site visit.');
-    if (notes.struct) N.push('Upper-floor prices don\'t include unforeseen structural obstacles (joists, beams). We\'ll quote them before going further.');
-    if (notes.tile) N.push('Pan liner and linear drains are installed by the tile setter.');
-    if (a.res === 'Multi-family') N.push('Multi-family: we recommend a site visit to check firewalls, shared lines and HOA rules.');
-    if (a.supply === 'Polybutylene' || a.supply === 'Galvanized') N.push(a.supply + ' supply: we recommend replacing the bathroom water lines while the walls are open.');
-    if (a.drain === 'Cast iron') N.push('Cast iron drain: we recommend replacing it with PVC while it\'s open.');
-    N.push('Supply moves are done in PEX, with transitions from copper or CPVC as needed. All fixtures are owner supplied. Permit included.');
-    return { L: L, N: N, visit: visit };
-  }
   function rmDemo() {
-    var a = RM.a, D = RM.demo || (RM.demo = {}), qs = [
-      ['toilet', 'How many toilets to remove?', RM_N], ['faucet', 'How many faucets to remove?', RM_N], ['counter', 'How many countertops to remove?', RM_N.slice(0, 3)],
-      ['fgShower', 'How many fiberglass showers or tub/shower units to demo?', RM_N.slice(0, 3)], ['tub', 'How many tubs (fiberglass or drop-in) to remove?', RM_N.slice(0, 3)],
-      ['dumpster', 'Is there a dumpster on site, or are we hauling it away?', ['Dumpster on site', 'We haul it away']]];
-    var q = null; for (var i = 0; i < qs.length; i++) if (D[qs[i][0]] == null) { q = qs[i]; break; }
-    if (!q) { RM.demoDone = true; return rmResults(); }
-    var html = '<div class="card"><p class="muted" style="margin:0 0 6px">Demo</p><h2 style="margin-bottom:14px">' + esc(q[1]) + '</h2>';
-    q[2].forEach(function (o, k) { html += '<button class="opt" data-k="' + k + '">' + esc(o) + '</button>'; });
+    var D = RM.demo, q = RMCore.nextDemo(D);
+    if (!q) { D._done = true; return rmResults(); }
+    var html = '<div class="card"><p class="muted" style="margin:0 0 6px">Demo</p><h2 style="margin-bottom:14px">' + esc(q.text) + '</h2>';
+    q.opts.forEach(function (o, k) { html += '<button class="opt" data-k="' + k + '">' + esc(o) + '</button>'; });
     html += '<p class="note">Tile shower, floor tile and drywall demo are not offered.</p><button class="back" id="bk">← Back</button></div>';
     show('quote', 'Demo', html);
-    app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () { D[q[0]] = q[2][+b.dataset.k]; (D._order = D._order || []).push(q[0]); rmDemo(); }; });
-    document.getElementById('bk').onclick = function () { if (D._order && D._order.length) { delete D[D._order.pop()]; rmDemo(); } else { RM.demo = null; rmResults(); } };
+    app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () { D[q.id] = q.opts[+b.dataset.k]; RM.demoOrder.push(q.id); rmDemo(); }; });
+    document.getElementById('bk').onclick = function () { if (RM.demoOrder.length) { delete D[RM.demoOrder.pop()]; rmDemo(); } else { RM.demo = null; rmResults(); } };
   }
-  function rmDemoLines() {
-    var D = RM.demo; if (!D || !RM.demoDone) return null;
-    var L = [], sum = 0, names = { toilet: 'Remove toilet', faucet: 'Remove faucet', counter: 'Remove countertop', fgShower: 'Demo fiberglass shower or tub/shower unit', tub: 'Remove tub' };
-    for (var k in names) { var n = +D[k] || 0; if (n) { L.push({ t: names[k] + (n > 1 ? ' (x' + n + ')' : ''), p: n * RM_P.demo[k] }); sum += n * RM_P.demo[k]; } }
-    var min = sum && sum < RM_P.demoMin ? RM_P.demoMin - sum : 0; if (min) L.push({ t: 'Demo minimum adjustment ($' + RM_P.demoMin + ' minimum)', p: min });
-    if (D.dumpster === 'We haul it away') L.push({ t: 'Off-site disposal (haul away)', p: RM_P.haul });
-    var tot = L.reduce(function (s, x) { return s + x.p; }, 0);
-    return { L: L, tot: tot, counter: +D.counter > 0 };
-  }
-  function rmText() {
-    var b = rmBuild(), dm = rmDemoLines(), R = 0, F = 0, out = ['Avery & Sons bathroom remodel estimate', ''];
-    b.L.forEach(function (x) { R += x.r; F += x.f; out.push('- ' + x.t + ': rough-in ' + money(x.r) + ', finish ' + money(x.f)); });
-    out.push('', 'Rough-in total: ' + money(R), 'Finish total: ' + money(F));
-    if (dm && dm.L.length) { out.push('', 'Demo:'); dm.L.forEach(function (x) { out.push('- ' + x.t + ': ' + money(x.p)); }); out.push('Demo total: ' + money(dm.tot)); }
-    out.push('', 'Total: ' + money(R + F + (dm ? dm.tot : 0)));
-    if (b.visit.length) out.push('', 'Site visit needed to confirm: ' + b.visit.join('; '));
-    out.push(''); b.N.forEach(function (n) { out.push('* ' + n); });
-    if (dm && dm.counter) out.push('* Not responsible for incidental wall damage when removing countertops.');
-    return out.join('\n');
-  }
+  function rmDemoBody() { if (!RM.demo || !RM.demo._done) return null; var o = {}; RMCore.demoQs.forEach(function (q) { o[q[0]] = RM.demo[q[0]]; }); return o; }
   function rmResults() {
-    var b = rmBuild(), dm = rmDemoLines(), R = 0, F = 0, rows = '';
+    var P = rmP(), b = RMCore.build(RM.a, P), dm = RMCore.demoLines(RM.demo, P), R = 0, F = 0, rows = '';
     b.L.forEach(function (x) { R += x.r; F += x.f; rows += '<tr><td>' + esc(x.t) + '</td><td class="n">' + money(x.r) + '</td><td class="n">' + money(x.f) + '</td></tr>'; });
     var html = '<div class="card"><div class="tier">Bathroom remodel</div><table class="rm"><tr><th></th><th class="n">Rough-in</th><th class="n">Finish</th></tr>' + rows +
       '<tr class="tot"><td>Totals</td><td class="n">' + money(R) + '</td><td class="n">' + money(F) + '</td></tr></table>';
     if (b.visit.length) html += '<p class="msg">Site visit needed to confirm: ' + esc(b.visit.join('; ')) + '</p>';
     html += b.N.map(function (n) { return '<p class="note">' + esc(n) + '</p>'; }).join('') + '</div>';
-    if (dm) {
-      html += '<div class="card"><div class="tier">Demo</div><table class="rm">' + dm.L.map(function (x) { return '<tr><td>' + esc(x.t) + '</td><td class="n">' + money(x.p) + '</td></tr>'; }).join('') +
-        '<tr class="tot"><td>Demo total</td><td class="n">' + money(dm.tot) + '</td></tr></table>' + (dm.counter ? '<p class="note">Not responsible for incidental wall damage when removing countertops.</p>' : '') + '</div>';
-    }
+    if (dm) html += '<div class="card"><div class="tier">Demo</div><table class="rm">' + dm.L.map(function (x) { return '<tr><td>' + esc(x.t) + '</td><td class="n">' + money(x.p) + '</td></tr>'; }).join('') +
+      '<tr class="tot"><td>Demo total</td><td class="n">' + money(dm.tot) + '</td></tr></table>' + (dm.counter ? '<p class="note">Not responsible for incidental wall damage when removing countertops.</p>' : '') + '</div>';
     html += '<div class="card"><p class="price">' + money(R + F + (dm ? dm.tot : 0)) + '</p><p class="note">Rough-in ' + money(R) + ' · Finish ' + money(F) + (dm ? ' · Demo ' + money(dm.tot) : '') + '</p><div style="height:10px"></div>' +
-      (dm ? '' : '<button class="big ghost" id="adddemo">Add demo</button>') + '<button class="big" id="share">Share / copy estimate</button></div><button class="back" id="bk">← Back</button>';
+      (dm ? '' : '<button class="big ghost" id="adddemo">Add demo</button>') + '<button class="big" id="rsend">Send estimate</button><button class="big ghost" id="share">Share / copy</button></div><button class="back" id="bk">← Back</button>';
     show('quote', 'Remodel estimate', html);
-    var ad = document.getElementById('adddemo'); if (ad) ad.onclick = function () { RM.demo = {}; RM.demoDone = false; rmDemo(); };
+    var ad = document.getElementById('adddemo'); if (ad) ad.onclick = function () { RM.demo = {}; RM.demoOrder = []; rmDemo(); };
+    document.getElementById('rsend').onclick = rmSend;
     document.getElementById('share').onclick = function () {
-      var t = rmText();
+      var t = RMCore.text(RM.a, RM.demo, P);
       if (navigator.share) navigator.share({ title: 'Bathroom remodel estimate', text: t }).catch(function () {});
       else if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Copied.'); });
     };
-    document.getElementById('bk').onclick = function () { if (dm) { RM.demoDone = false; var D = RM.demo; if (D._order && D._order.length) delete D[D._order.pop()]; rmDemo(); } else rmBack(); };
+    document.getElementById('bk').onclick = function () { if (dm) { RM.demo._done = false; if (RM.demoOrder.length) delete RM.demo[RM.demoOrder.pop()]; rmDemo(); } else rmBack(); };
+  }
+  function rmSend() {
+    var P = rmP(), b = RMCore.build(RM.a, P), dm = RMCore.demoLines(RM.demo, P), tot = (dm ? dm.tot : 0);
+    b.L.forEach(function (x) { tot += x.r + x.f; });
+    show('quote', 'Send estimate', '<div class="card"><div class="tier">Bathroom remodel</div><p class="price">' + money(tot) + '</p></div>' +
+      '<div class="card"><h2 style="font-size:17px">Customer</h2><label>Name</label><input id="cn" autocomplete="off"><label>Phone</label><input id="cp" type="tel" autocomplete="off">' +
+      '<label>Email</label><input id="ce" type="email" autocomplete="off"><label>Service address</label><input id="ca" autocomplete="off">' +
+      '<label>Note for the office (optional)</label><textarea id="nt"></textarea>' +
+      '<div class="tick"><input type="checkbox" id="sc"><label for="sc" style="margin:0;font-weight:400">Email this estimate to the customer</label></div>' +
+      '<div class="tick"><input type="checkbox" id="so" checked><label for="so" style="margin:0;font-weight:400">Send to the office</label></div>' +
+      '<div style="height:6px"></div><button class="big" id="sd">Send</button><button class="back" id="bk">← Back</button></div>');
+    document.getElementById('ce').oninput = function () { document.getElementById('sc').checked = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.value.trim()); };
+    document.getElementById('bk').onclick = rmResults;
+    document.getElementById('sd').onclick = function () {
+      var contact = { name: val('cn'), phone: val('cp'), email: val('ce'), address: val('ca') }, sc = document.getElementById('sc').checked, so = document.getElementById('so').checked;
+      if (!sc && !so) return toast('Pick at least one: email the customer or send to the office.');
+      if (sc && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) return toast('Enter a valid customer email.');
+      if (so && !contact.name && !contact.phone && !contact.address) return toast('Add the customer\'s name, phone or address for the office.');
+      var id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      var body = { mode: 'remodel', pin: cfg.pin, tech: cfg.name, quoteId: id, answers: RM.a, demo: rmDemoBody(), contact: contact, sendCustomer: sc, sendOffice: so, note: val('nt') };
+      var out = load(K.out, []); out.push({ id: id, body: body, label: (contact.name || contact.address || 'Customer') + ' – Bathroom remodel', price: money(tot), at: Date.now() }); save(K.out, out);
+      if (online()) { toast('Sending…'); flush(); } else toast('No signal. Saved. It sends automatically when you\'re back online.');
+      home();
+    };
   }
 
   // ----- troubleshooting guide -----
