@@ -592,7 +592,7 @@ var RM_PRICES = {
     return withTimeout(fetch(SCRIPT_URL + '?mode=tech&pin=' + encodeURIComponent(cfg.pin), { credentials: 'omit' }).then(function (r) { return r.json(); }), 40000)
       .then(function (j) {
         if (!j.ok) { if (!silent) toast(j.error || 'Could not update prices.'); return false; }
-        DATA = { raw: j.raw, maxDiscount: j.maxDiscount, leaderboard: j.leaderboard, updated: j.updated }; save(K.data, DATA); prep();
+        DATA = { raw: j.raw, maxDiscount: j.maxDiscount, leaderboard: j.leaderboard, remodel: j.remodel, realtor: j.realtor, updated: j.updated }; save(K.data, DATA); prep();
         if (!silent) toast('Prices updated.'); if (view === 'home') home(); if (view === 'board') board(); return true;
       }).catch(function () { if (!silent) toast('No connection. Using saved prices.'); return false; });
   }
@@ -644,12 +644,13 @@ var RM_PRICES = {
     if (lb && lb.ok && lb.week) lb.week.rows.forEach(function (r, i) { if (r.tech.toLowerCase() === cfg.name.toLowerCase()) me = { rank: i + 1, rev: r.revenue }; });
     show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">' +
       (me ? 'You\'re #' + me.rank + ' this week with ' + money(me.rev) + '.' : 'Ready to price a job.') + '</p>' +
-      '<button class="big" id="nq">New quote</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="lb">Leaderboard</button>' +
+      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="lb">Leaderboard</button>' +
       (out.length ? '<button class="big ghost" id="ob">Waiting to send (' + out.length + ')</button>' : '') + '</div>' +
       '<div class="card"><div class="muted">Prices saved ' + esc(ago(DATA && DATA.updated)) + '</div><div style="height:10px"></div>' +
       '<div class="row"><button class="big ghost" id="up" style="margin:0">Update prices</button><button class="big ghost" id="st" style="margin:0">Settings</button></div></div>');
     document.getElementById('nq').onclick = function () { quoteType(); };
     document.getElementById('ts').onclick = function () { tsStart(); };
+    document.getElementById('rtb').onclick = function () { rtStart(); };
     document.getElementById('lb').onclick = function () { board(); };
     document.getElementById('up').onclick = function () { if (!online()) return toast('No connection right now.'); toast('Updating…'); refresh(false); };
     document.getElementById('st').onclick = function () { setup(); };
@@ -829,6 +830,272 @@ var RM_PRICES = {
     };
   }
 
+var RTCore = (function () {
+  // Realtors: plumbing items commonly found on home inspection reports.
+  // Items with "eng" reuse the standard estimator (its questions and prices); the rest are priced from RT_PRICES.
+  var N4 = ['1', '2', '3', '4'];
+  var CATS = ['Water heater', 'Supply lines and valves', 'Drains and waste', 'Fixtures', 'Gas', 'Crawl space and outside'];
+  var REPIPE = { service: 'Polybutylene repipe', repipe_leak: 'No', repipe_poly: 'Yes, gray plastic pipe' };
+  var ITEMS = [
+    { id: 'wh_tp', cat: 0, label: 'Relief valve (T&P) discharge pipe missing, too short or wrong material' },
+    { id: 'wh_pan', cat: 0, label: 'No drain pan, or the pan isn\'t piped to a drain', qs: [['loc', 'Where is the water heater?', ['In the attic', 'In a closet with no drain nearby', 'Somewhere else']]] },
+    { id: 'wh_exp', cat: 0, label: 'Expansion tank missing or needs replacing', qs: [['job', 'Is there an expansion tank now?', ['No, add one', 'Yes, replace it']]] },
+    { id: 'wh_trap', cat: 0, label: 'Gas water heater missing a sediment trap (drip leg)' },
+    { id: 'wh_vent', cat: 0, label: 'Gas water heater vent problem (loose, disconnected, wrong slope, clearance)', qs: [['job', 'What does the vent need?', ['Minor adjustment', 'Replace the B-vent (up to 10 ft)', 'Replace the B-vent (more than 10 ft)']]] },
+    { id: 'wh_strap', cat: 0, label: 'Missing earthquake straps' },
+    { id: 'wh_stand', cat: 0, label: 'Water heater needs to be raised on a stand' },
+    { id: 'wh_conn', cat: 0, label: 'Rust or leaks at the water connections on top of the heater', qs: [['age', 'How old is the water heater?', ['Under 10 years', '10 years or older']], ['n', 'How many connections need replacing?', N4, 'age=Under 10 years']] },
+    { id: 'wh_flex', cat: 0, label: 'Flex water lines on the heater should be hard pipe' },
+    { id: 'wh_rep', cat: 0, label: 'Water heater past its life, or leaking from the tank (replace)', eng: { service: 'Water heater', leak: 'No' } },
+    { id: 'sp_poly', cat: 1, label: 'Polybutylene supply pipe (repipe)', eng: REPIPE },
+    { id: 'sp_galv', cat: 1, label: 'Galvanized supply pipe, low pressure or corrosion (repipe)', eng: REPIPE },
+    { id: 'sp_prv', cat: 1, label: 'Water pressure over 80 psi, or the PRV has failed', eng: { service: 'Valves', valve_job: 'Pressure reducing valve (PRV)' } },
+    { id: 'sp_main', cat: 1, label: 'Main shut-off missing, seized or hard to reach', eng: { service: 'Valves', valve_job: 'Main water shut-off' } },
+    { id: 'sp_angle', cat: 1, label: 'Shut-off valves under sinks or toilets corroded, leaking or seized', eng: { service: 'Valves', valve_job: 'Shut-off valves under a sink or toilet' } },
+    { id: 'sp_bib', cat: 1, label: 'Hose bib leaking or loose from the wall', eng: { service: 'Valves', valve_job: 'Outdoor hose bib or spigot' } },
+    { id: 'sp_vac', cat: 1, label: 'Hose bib missing a vacuum breaker (anti-siphon)', qs: [['n', 'How many hose bibs need one?', N4]] },
+    { id: 'sp_washer', cat: 1, label: 'Washing machine hoses leaking or rubber, or washer valves bad', qs: [['job', 'What needs replacing?', ['Hoses only (upgrade to braided)', 'The washer valves']]] },
+    { id: 'dr_clog', cat: 2, label: 'Slow or clogged drain', eng: { service: 'Drain' } },
+    { id: 'dr_strap', cat: 2, label: 'S-trap under a sink (convert to a P-trap)', qs: [['n', 'How many S-traps?', N4]] },
+    { id: 'dr_flex', cat: 2, label: 'Flex or corrugated drain line under a sink', qs: [['n', 'How many sinks?', N4]] },
+    { id: 'dr_aav', cat: 2, label: 'Studor vent (AAV) failed or not accessible', qs: [['n', 'How many Studor vents?', N4]] },
+    { id: 'dr_loop', cat: 2, label: 'Dishwasher drain has no high loop or air gap' },
+    { id: 'dr_disp', cat: 2, label: 'Garbage disposal not working, leaking or wired wrong', eng: { service: 'Garbage disposal' } },
+    { id: 'dr_cam', cat: 2, label: 'Sewer camera inspection recommended', eng: { service: 'Drain', drain_job: 'I just want a camera inspection' } },
+    { id: 'dr_leak', cat: 2, label: 'Cracked or leaking drain pipe (cast iron, PVC, copper)', eng: { service: 'Pipe leak repair', pipe_kind: 'Drain line (leaks only when water is running or draining)' } },
+    { id: 'fx_tbase', cat: 3, label: 'Toilet loose or leaking at the base', eng: { service: 'Toilet', toilet_job: 'It\'s leaking at the base' } },
+    { id: 'fx_trun', cat: 3, label: 'Toilet runs constantly', eng: { service: 'Toilet', toilet_job: 'It keeps running' } },
+    { id: 'fx_drip', cat: 3, label: 'Faucet dripping or leaking', eng: { service: 'Faucet or sink', faucet_job: 'Dripping or leaking faucet' } },
+    { id: 'fx_flow', cat: 3, label: 'Low water flow at a fixture', eng: { service: 'Faucet or sink', faucet_job: 'Low water pressure at one faucet' } },
+    { id: 'fx_tub', cat: 3, label: 'Tub or shower valve, diverter, spout or drain problem', eng: { service: 'Tub or shower' } },
+    { id: 'fx_caulk', cat: 3, label: 'Caulking or grout gaps at tubs, showers or toilets', na: 'Not offered. Please use a handyman or tile contractor.' },
+    { id: 'gs_trap', cat: 4, label: 'Gas appliance missing a sediment trap (range, dryer, furnace)', qs: [['n', 'How many appliances?', N4]] },
+    { id: 'gs_conn', cat: 4, label: 'Gas appliance missing a shut-off, or flex connector through a wall, floor or cabinet', qs: [['n', 'How many appliances?', N4]] },
+    { id: 'gs_csst', cat: 4, label: 'CSST (yellow) gas line missing bonding', na: 'Electrician item. CSST bonding is done by a licensed electrician.' },
+    { id: 'cs_leak', cat: 5, label: 'Active leak or moisture in the crawl space', eng: { service: 'Pipe leak repair' } },
+    { id: 'cs_sup', cat: 5, label: 'Pipes unsupported or sagging in the crawl space' },
+    { id: 'cs_ins', cat: 5, label: 'Exposed pipes with no insulation', qs: [['loc', 'Where are the pipes?', ['Crawl space', 'Outside or in the garage']]] }
+  ];
+  var BY = {}; ITEMS.forEach(function (it) { BY[it.id] = it; });
+  function item(id) { return BY[id] || null; }
+  function vis(cond, a) { if (!cond) return true; var p = cond.split('='); return a[p[0]] === p[1]; }
+  // Next custom question for an item, or null when done.
+  function nextQ(id, a) {
+    var it = BY[id]; if (!it || !it.qs) return null;
+    for (var i = 0; i < it.qs.length; i++) { var q = it.qs[i]; if (vis(q[3], a) && a[q[0]] == null) return { id: q[0], text: q[1], opts: q[2] }; }
+    return null;
+  }
+  // Next standard-estimator question for an engine item: Q is the estimator's question list, visible is Engine.visible.
+  function engFacts(Q, visible, ans, upto) { var f = {}; for (var k = 0; k < upto; k++) { var q = Q[k]; f[q.id] = visible(q, f) ? ans[q.id] : q.ifSkipped; } return f; }
+  function engNext(Q, visible, preset, a) {
+    var ans = {}, k; for (k in a) ans[k] = a[k]; for (k in preset) ans[k] = preset[k];
+    for (var i = 0; i < Q.length; i++) {
+      var f = engFacts(Q, visible, ans, i);
+      if (visible(Q[i], f) && ans[Q[i].id] == null) return { idx: i, facts: f };
+    }
+    return null;
+  }
+  function engAnswers(id, a) { var it = BY[id], o = {}, k; for (k in a) o[k] = a[k]; if (it && it.eng) for (k in it.eng) o[k] = it.eng[k]; return o; }
+  // Keep only known items and valid answers to their custom questions.
+  function clean(sel) {
+    var out = [], seen = {};
+    (Array.isArray(sel) ? sel : []).forEach(function (s) {
+      var it = s && BY[s.id]; if (!it || seen[it.id]) return; seen[it.id] = 1;
+      var a = {}, src = s.a || {};
+      if (it.eng) { for (var k in src) if (/^[a-z_0-9]{1,40}$/i.test(k) && typeof src[k] === 'string' && src[k].length < 200) a[k] = src[k]; }
+      else if (it.qs) { var q; while ((q = nextQ(it.id, a))) { if (q.opts.indexOf(src[q.id]) < 0) break; a[q.id] = src[q.id]; } }
+      out.push({ id: it.id, a: a });
+    });
+    return out;
+  }
+  function complete(sel) { return sel.every(function (s) { return !BY[s.id].qs || !nextQ(s.id, s.a); }); }
+  function money(n) { return '$' + Math.round(Number(n)).toLocaleString('en-US'); }
+  // Build priced lines. eng(answers) runs the standard estimator: returns { ok, cards, recommended, error, quoteText }.
+  function build(sel, P, eng) {
+    var b = build1(sel, P, eng, false);
+    return b.L.filter(function (x) { return x.p != null || x.lo != null; }).length === 1 ? build1(sel, P, eng, true) : b;
+  }
+  function build1(sel, P, eng, solo) {
+    var L = [];
+    function add(it, x) { x.cat = CATS[it.cat]; x.t = x.t || it.label; x.id = it.id; L.push(x); return x; }
+    sel.forEach(function (s) {
+      var it = BY[s.id], a = s.a || {}, n = +a.n || 1;
+      if (it.na) return add(it, { na: it.na });
+      if (it.eng) {
+        var r = eng(engAnswers(it.id, a));
+        if (!r || !r.ok || !r.cards || !r.cards.length) return add(it, { sv: true, note: (r && r.error) || 'We\'ll price this at a site visit.' });
+        var c = r.cards.filter(function (x) { return x.tier === r.recommended; })[0];
+        if (!c) c = r.cards.slice().sort(function (x, y) { return (x.price || x.low || 9e9) - (y.price || y.low || 9e9); })[0];
+        var d = (c.product || '') + (c.qty ? ' (' + c.qty + ')' : '');
+        if (it.id === 'sp_galv') d = d.replace(/polybutylene/i, 'galvanized');
+        if (c.siteVisit) return add(it, { sv: true, d: d, note: r.quoteText || '' });
+        if (it.id === 'cs_leak') {
+          var cm = 'Crawl space repairs have a ' + money(P.crawlMin) + ' minimum.';
+          if (c.range) return add(it, { lo: Math.max(c.low, P.crawlMin), hi: Math.max(c.high, P.crawlMin), d: d, note: cm });
+          return add(it, { p: Math.max(c.price, P.crawlMin), d: d, note: cm });
+        }
+        if (c.range) return add(it, { lo: c.low, hi: c.high, d: d });
+        return add(it, { p: c.price, d: d });
+      }
+      switch (it.id) {
+        case 'wh_tp': return add(it, { p: P.tp });
+        case 'wh_pan':
+          if (a.loc === 'In the attic') return add(it, { p: P.panAttic, note: 'Ties the pan drain into existing plumbing.' });
+          if (a.loc === 'In a closet with no drain nearby') return add(it, { na: 'Can\'t be corrected: there\'s no drain nearby to pipe the pan to.' });
+          return add(it, { sv: true });
+        case 'wh_exp':
+          if (a.job === 'Yes, replace it') return add(it, { p: P.expReplace, d: 'Replace expansion tank' });
+          return add(it, { p: P.expAdd, d: 'Add expansion tank', note: 'If there isn\'t room for a tank, we install a thermal expansion valve for the same price.' });
+        case 'wh_trap': return add(it, { p: P.trap });
+        case 'wh_vent':
+          if (a.job === 'Minor adjustment') return add(it, { p: P.ventAdjust, d: 'Minor vent adjustment' });
+          if (a.job === 'Replace the B-vent (up to 10 ft)') return add(it, { p: P.ventReplace, d: 'Replace B-vent up to 10 ft', note: 'Does not include a roofer. Roof penetration is extra.' });
+          return add(it, { sv: true, d: 'Replace B-vent over 10 ft' });
+        case 'wh_strap': return add(it, { p: P.straps });
+        case 'wh_stand': return add(it, { p: P.stand, note: 'Includes draining the heater, raising it, vent modification and the stand.' });
+        case 'wh_conn':
+          if (a.age === '10 years or older') return add(it, { na: 'We don\'t replace connections on heaters 10 years or older. We recommend replacing the water heater.' });
+          return add(it, { p: n * P.conn, d: n + ' connection' + (n > 1 ? 's' : '') + ' at ' + money(P.conn) + ' each' });
+        case 'wh_flex': return add(it, { p: 2 * P.conn, d: 'Hot and cold, ' + money(P.conn) + ' each' });
+        case 'sp_vac': {
+          var vp = solo ? P.vacSolo + (n - 1) * P.vacAdd : n * P.vacAdd;
+          return add(it, { p: vp, d: n + ' vacuum breaker' + (n > 1 ? 's' : ''), note: solo ? 'Single-trip price. It\'s ' + money(P.vacAdd) + ' each when added to other repairs.' : 'Add-on price with your other repairs.' });
+        }
+        case 'sp_washer':
+          if (a.job === 'The washer valves') return add(it, { p: P.washerValves, d: 'Replace washer valves', note: 'Includes an access panel below, new hoses and new quarter-turn valves with arresters. We replace the valves, not the box.' });
+          return add(it, { p: P.washerHoses, d: 'Replace hoses with braided hoses' });
+        case 'dr_strap': return add(it, { p: n * P.sTrap, d: n + ' at ' + money(P.sTrap) + ' each', note: 'Converted to a P-trap with a Studor vent. Anything beyond that needs a site visit.' });
+        case 'dr_flex': return add(it, { p: n * P.flexDrain, d: n + ' at ' + money(P.flexDrain) + ' each', note: 'Replaced with smooth PVC tubular drain.' });
+        case 'dr_aav': return add(it, { p: n * P.studor, d: n + ' at ' + money(P.studor) + ' each' });
+        case 'dr_loop': return add(it, { p: solo ? P.loopSolo : P.loopAdd, note: 'We add a high loop. Air gaps aren\'t used in SC.' + (solo ? ' It\'s ' + money(P.loopAdd) + ' when added to other repairs.' : '') });
+        case 'gs_trap': return add(it, { p: n * P.trap, d: n + ' at ' + money(P.trap) + ' each' });
+        case 'gs_conn': return add(it, { p: n * P.gasConn, d: n + ' at ' + money(P.gasConn) + ' each', note: 'Adds a shut-off and corrects the connector.' });
+        case 'cs_sup': return add(it, { sv: true, note: 'Crawl space repairs have a ' + money(P.crawlMin) + ' minimum.' });
+        case 'cs_ins':
+          if (a.loc === 'Crawl space') return add(it, { p: Math.max(P.insulate, P.crawlMin), note: 'Up to 18 ft of pipe. Crawl space repairs have a ' + money(P.crawlMin) + ' minimum.' });
+          return add(it, { p: P.insulate, note: 'Up to 18 ft of pipe, reachable from an 8 ft ladder or lower.' });
+      }
+      return add(it, { sv: true });
+    });
+    var lo = 0, hi = 0, sv = 0, na = 0;
+    L.forEach(function (x) { if (x.p != null) { lo += x.p; hi += x.p; } else if (x.lo != null) { lo += x.lo; hi += x.hi; } else if (x.sv) sv++; else if (x.na) na++; });
+    return { L: L, lo: lo, hi: hi, sv: sv, na: na };
+  }
+  function linePrice(x) { return x.p != null ? money(x.p) : x.lo != null ? money(x.lo) + ' - ' + money(x.hi) : x.sv ? 'Site visit' : 'Not offered'; }
+  function totalText(b) { return b.lo === b.hi ? money(b.lo) : money(b.lo) + ' - ' + money(b.hi); }
+  function text(b, prop) {
+    var out = ['Avery & Sons home inspection repair estimate', prop ? 'Property: ' + prop : '', ''], cat = '';
+    b.L.forEach(function (x) {
+      if (x.cat !== cat) { cat = x.cat; out.push(cat.toUpperCase()); }
+      out.push('- ' + x.t + (x.d ? ' (' + x.d + ')' : '') + ': ' + linePrice(x));
+      if (x.na) out.push('    ' + x.na); if (x.note) out.push('    ' + x.note);
+    });
+    out.push('', 'Total: ' + totalText(b) + (b.sv ? ' plus ' + b.sv + ' item' + (b.sv > 1 ? 's' : '') + ' needing a site visit' : ''));
+    out.push('This is an estimate based on the inspection report. We\'ll confirm the final price on site.');
+    return out.filter(function (l, i) { return l !== '' || i > 1; }).join('\n');
+  }
+  return { CATS: CATS, ITEMS: ITEMS, item: item, nextQ: nextQ, engNext: engNext, engAnswers: engAnswers, clean: clean, complete: complete, build: build, linePrice: linePrice, totalText: totalText, text: text, money: money };
+})();
+
+var RT_PRICES = {
+    tp: 225, panAttic: 450, expReplace: 365, expAdd: 450, trap: 325, ventAdjust: 250, ventReplace: 650,
+    straps: 275, stand: 765, conn: 265, vacSolo: 235, vacAdd: 75, washerHoses: 285, washerValves: 635,
+    sTrap: 435, flexDrain: 385, studor: 285, loopSolo: 225, loopAdd: 125, gasConn: 650, crawlMin: 350, insulate: 245
+  };
+
+  // ----- Realtors: home inspection repairs. Items from RTCore; prices from the server when available -----
+  var RT = null;
+  function rtP() { return (DATA && DATA.realtor) || RT_PRICES; }
+  function rtStart() { RT = { sel: {}, a: {}, hist: [] }; rtPick(); }
+  function rtSelList() { return RTCore.ITEMS.filter(function (it) { return RT.sel[it.id]; }).map(function (it) { return { id: it.id, a: RT.a[it.id] || {} }; }); }
+  function rtPick() {
+    var html = '<div class="card"><h2 style="margin-bottom:4px">Home inspection repairs</h2><p class="sub">Check the plumbing items on the report.</p>';
+    RTCore.CATS.forEach(function (cat, ci) {
+      html += '<div class="tier" style="margin-top:14px">' + esc(cat) + '</div>';
+      RTCore.ITEMS.forEach(function (it) {
+        if (it.cat !== ci) return;
+        html += '<div class="tick"><input type="checkbox" id="rt_' + it.id + '"' + (RT.sel[it.id] ? ' checked' : '') + '><label for="rt_' + it.id + '" style="margin:0;font-weight:400">' + esc(it.label) + '</label></div>';
+      });
+    });
+    html += '<div style="height:10px"></div><button class="big" id="rtgo">Next</button><button class="back" id="bk">← Cancel</button></div>';
+    show('quote', 'Realtors', html);
+    document.getElementById('rtgo').onclick = function () {
+      RT.sel = {}; RTCore.ITEMS.forEach(function (it) { if (document.getElementById('rt_' + it.id).checked) RT.sel[it.id] = true; });
+      if (!Object.keys(RT.sel).length) return toast('Check at least one item.');
+      RT.hist = []; rtNext();
+    };
+    document.getElementById('bk').onclick = home;
+  }
+  function rtNextQ() {
+    var list = rtSelList();
+    for (var i = 0; i < list.length; i++) {
+      var it = RTCore.item(list[i].id), a = RT.a[it.id] = RT.a[it.id] || {};
+      if (it.qs) { var q = RTCore.nextQ(it.id, a); if (q) return { it: it, id: q.id, text: q.text, opts: q.opts }; }
+      else if (it.eng) {
+        var nx = RTCore.engNext(Q, Engine.visible, it.eng, a);
+        if (nx) { var eq = Q[nx.idx], opts = eq.answers.filter(function (x, k) { return !(eq.answerShowIf && eq.answerShowIf[k] && !Engine.visible({ showIf: eq.answerShowIf[k] }, nx.facts)); }); return { it: it, id: eq.id, text: eq.text, opts: opts }; }
+      }
+    }
+    return null;
+  }
+  function rtNext() {
+    var q = rtNextQ();
+    if (!q) return rtResults();
+    var html = '<div class="card"><p class="muted" style="margin:0 0 6px">' + esc(q.it.label) + '</p><h2 style="margin-bottom:14px">' + esc(q.text) + '</h2>';
+    q.opts.forEach(function (o, k) { html += '<button class="opt" data-k="' + k + '">' + esc(o) + '</button>'; });
+    html += '<button class="back" id="bk">← Back</button></div>';
+    show('quote', 'Realtors', html);
+    app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () { RT.a[q.it.id][q.id] = q.opts[+b.dataset.k]; RT.hist.push([q.it.id, q.id]); rtNext(); }; });
+    document.getElementById('bk').onclick = rtBack;
+  }
+  function rtBack() { if (!RT.hist.length) return rtPick(); var h = RT.hist.pop(); delete RT.a[h[0]][h[1]]; rtNext(); }
+  function rtBuild() { return RTCore.build(rtSelList(), rtP(), function (ans) { return Engine.estimate(parsed, ans); }); }
+  function rtTable(b) {
+    var rows = '', cat = '';
+    b.L.forEach(function (x) {
+      if (x.cat !== cat) { cat = x.cat; rows += '<tr><td colspan="2" class="muted" style="padding-top:12px;font-weight:700">' + esc(cat) + '</td></tr>'; }
+      rows += '<tr><td>' + esc(x.t) + (x.d ? '<br><span class="muted">' + esc(x.d) + '</span>' : '') + (x.na || x.note ? '<br><span class="note">' + esc(x.na || x.note) + '</span>' : '') + '</td><td class="n">' + esc(RTCore.linePrice(x)) + '</td></tr>';
+    });
+    return '<table class="rm">' + rows + '</table>';
+  }
+  function rtResults() {
+    var b = rtBuild();
+    var html = '<div class="card"><div class="tier">Home inspection repairs</div>' + rtTable(b) + '</div>' +
+      '<div class="card"><p class="price">' + esc(RTCore.totalText(b)) + '</p>' + (b.sv ? '<p class="msg">Plus ' + b.sv + ' item' + (b.sv > 1 ? 's' : '') + ' needing a site visit.</p>' : '') +
+      '<div style="height:10px"></div><button class="big" id="rsend">Send estimate</button><button class="big ghost" id="share">Share / copy</button><button class="big ghost" id="redo">Change items</button></div><button class="back" id="bk">← Back</button>';
+    show('quote', 'Realtor estimate', html);
+    document.getElementById('rsend').onclick = rtSend;
+    document.getElementById('redo').onclick = rtPick;
+    document.getElementById('share').onclick = function () {
+      var t = RTCore.text(b, '');
+      if (navigator.share) navigator.share({ title: 'Home inspection repair estimate', text: t }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Copied.'); });
+    };
+    document.getElementById('bk').onclick = rtBack;
+  }
+  function rtSend() {
+    var b = rtBuild(), tot = RTCore.totalText(b);
+    show('quote', 'Send estimate', '<div class="card"><div class="tier">Home inspection repairs</div><p class="price">' + esc(tot) + '</p></div>' +
+      '<div class="card"><h2 style="font-size:17px">Send to</h2><label>Name</label><input id="cn" autocomplete="off"><label>Phone</label><input id="cp" type="tel" autocomplete="off">' +
+      '<label>Email</label><input id="ce" type="email" autocomplete="off"><label>Property address</label><input id="ca" autocomplete="off">' +
+      '<label>Note for the office (optional)</label><textarea id="nt"></textarea>' +
+      '<div class="tick"><input type="checkbox" id="sc"><label for="sc" style="margin:0;font-weight:400">Email this estimate to them</label></div>' +
+      '<div class="tick"><input type="checkbox" id="so" checked><label for="so" style="margin:0;font-weight:400">Send to the office</label></div>' +
+      '<div style="height:6px"></div><button class="big" id="sd">Send</button><button class="back" id="bk">← Back</button></div>');
+    document.getElementById('ce').oninput = function () { document.getElementById('sc').checked = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.value.trim()); };
+    document.getElementById('bk').onclick = rtResults;
+    document.getElementById('sd').onclick = function () {
+      var contact = { name: val('cn'), phone: val('cp'), email: val('ce'), address: val('ca') }, sc = document.getElementById('sc').checked, so = document.getElementById('so').checked;
+      if (!sc && !so) return toast('Pick at least one: email them or send to the office.');
+      if (sc && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) return toast('Enter a valid email.');
+      if (so && !contact.name && !contact.phone && !contact.address) return toast('Add a name, phone or address for the office.');
+      var id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      var body = { mode: 'realtor', pin: cfg.pin, tech: cfg.name, quoteId: id, items: rtSelList(), contact: contact, sendCustomer: sc, sendOffice: so, note: val('nt') };
+      var out = load(K.out, []); out.push({ id: id, body: body, label: (contact.address || contact.name || 'Property') + ' – inspection repairs', price: tot, at: Date.now() }); save(K.out, out);
+      if (online()) { toast('Sending…'); flush(); } else toast('No signal. Saved. It sends automatically when you\'re back online.');
+      home();
+    };
+  }
   // ----- troubleshooting guide -----
   // Each step: title, steps (instructions), tip, q (question), a: [[answer, next, flag?], ...]. "next" is another step or a result (R_...).
   // A result: dx (diagnosis), repair (key in TS_REP), refer, soon.
