@@ -63,6 +63,21 @@
   .tip { background: #fff8e1; border-left: 4px solid #f0b400; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 0 0 12px; }
   .crumb { font-size: 12px; color: var(--mut); margin: 0 0 6px; }
   .dx { font-size: 15px; margin: 0 0 6px; } .rcard { border: 2px solid var(--a); }
+  .gbtn { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 9px; border: 2px solid var(--line); border-radius: 11px; background: #fff; font: inherit; font-size: 14px; color: var(--mut); }
+  .gbtn b { display: block; font-size: 17px; margin-bottom: 2px; }
+  .gbtn.good b { color: var(--ok); } .gbtn.fair b { color: #b07d00; } .gbtn.poor b { color: var(--bad); }
+  .gbtn.good.sel { border-color: var(--ok); background: #e8f5e9; } .gbtn.fair.sel { border-color: #e0a800; background: #fff8e1; } .gbtn.poor.sel { border-color: var(--bad); background: #ffebee; }
+  .gchip { display: inline-block; align-self: flex-start; white-space: nowrap; flex-shrink: 0; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 12px; color: #fff; }
+  .gchip.good { background: var(--ok); } .gchip.fair { background: #e0a800; color: #3e2700; } .gchip.poor { background: var(--bad); } .gchip.none { background: #cfd8e3; color: var(--mut); }
+  .sirow { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 15px; text-align: left; color: inherit; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .thumbs div { position: relative; } .thumbs img { width: 92px; height: 92px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .thumbs button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 12px; border: 0; background: var(--bad); color: #fff; font-weight: 800; }
+  .rep h1 { font-size: 22px; margin: 0; } .rep .item { border-top: 1px solid var(--line); padding: 12px 0; break-inside: avoid; }
+  .rep .item h3 { font-size: 16px; margin: 0 0 4px; display: flex; justify-content: space-between; gap: 8px; } .rep .why { font-size: 14px; margin: 4px 0; } .rep .cm { font-size: 14px; color: var(--mut); margin: 4px 0; font-style: italic; }
+  .rep .ph { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; } .rep .ph img { width: 48%; max-width: 280px; border-radius: 8px; border: 1px solid var(--line); }
+  .rep .sum { display: flex; gap: 8px; margin: 12px 0; } .rep .sum div { flex: 1; text-align: center; border-radius: 10px; padding: 10px 4px; font-weight: 800; font-size: 22px; }
+  .rep .sum span { display: block; font-size: 12px; font-weight: 700; }
+  @media print { header, .noprint, .toast, #splash { display: none !important; } body, html { background: #fff; } main { max-width: none; padding: 0; } .card { border: 0; padding: 0; } .gchip, .rep .sum div { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style>
 </head>
 <body>
@@ -644,13 +659,14 @@ var RM_PRICES = {
     if (lb && lb.ok && lb.week) lb.week.rows.forEach(function (r, i) { if (r.tech.toLowerCase() === cfg.name.toLowerCase()) me = { rank: i + 1, rev: r.revenue }; });
     show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">' +
       (me ? 'You\'re #' + me.rank + ' this week with ' + money(me.rev) + '.' : 'Ready to price a job.') + '</p>' +
-      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="lb">Leaderboard</button>' +
+      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="lb">Leaderboard</button>' +
       (out.length ? '<button class="big ghost" id="ob">Waiting to send (' + out.length + ')</button>' : '') + '</div>' +
       '<div class="card"><div class="muted">Prices saved ' + esc(ago(DATA && DATA.updated)) + '</div><div style="height:10px"></div>' +
       '<div class="row"><button class="big ghost" id="up" style="margin:0">Update prices</button><button class="big ghost" id="st" style="margin:0">Settings</button></div></div>');
     document.getElementById('nq').onclick = function () { quoteType(); };
     document.getElementById('ts').onclick = function () { tsStart(); };
     document.getElementById('rtb').onclick = function () { rtStart(); };
+    document.getElementById('sib').onclick = function () { siStart(); };
     document.getElementById('lb').onclick = function () { board(); };
     document.getElementById('up').onclick = function () { if (!online()) return toast('No connection right now.'); toast('Updating…'); refresh(false); };
     document.getElementById('st').onclick = function () { setup(); };
@@ -1002,6 +1018,399 @@ var RT_PRICES = {
     straps: 275, stand: 765, conn: 265, vacSolo: 235, vacAdd: 75, washerHoses: 285, washerValves: 635,
     sTrap: 435, flexDrain: 385, studor: 285, loopSolo: 225, loopAdd: 125, gasConn: 650, crawlMin: 350, insulate: 245
   };
+
+  // ----- Safety inspection: grade every fixture, attach photos, build a report. Checklist and grading criteria come next. -----
+  var SI_KEY = 'as_tech_si', SI = null;
+  function siStart() {
+    SI = load(SI_KEY, null) || { started: null, customer: '', address: '', phone: '', email: '' };
+    var html = '<div class="card"><h2 style="margin-bottom:4px">Safety inspection</h2><p class="sub">Grade every fixture, add photos and build a report.</p>' +
+      (SI.started ? '<p class="msg">Inspection in progress, started ' + esc(ago(SI.started)) + '.</p>' : '') +
+      '<label>Customer name</label><input id="si_c" autocomplete="off" value="' + esc(SI.customer) + '">' +
+      '<label>Address</label><input id="si_a" autocomplete="off" value="' + esc(SI.address) + '">' +
+      '<label>Phone</label><input id="si_p" inputmode="tel" autocomplete="off" value="' + esc(SI.phone) + '">' +
+      '<label>Email</label><input id="si_e" inputmode="email" autocomplete="off" value="' + esc(SI.email) + '">' +
+      '<div style="height:14px"></div><button class="big" id="si_go">' + (SI.started ? 'Continue inspection' : 'Start inspection') + '</button>' +
+      (SI.started ? '<button class="big ghost" id="si_new">Start over</button>' : '') +
+      '<button class="back" id="bk">\u2190 Home</button></div>';
+    show('quote', 'Safety inspection', html);
+    document.getElementById('si_go').onclick = function () {
+      SI.customer = document.getElementById('si_c').value.trim(); SI.address = document.getElementById('si_a').value.trim();
+      SI.phone = document.getElementById('si_p').value.trim(); SI.email = document.getElementById('si_e').value.trim();
+      if (!SI.customer || !SI.address) return toast('Enter the customer name and address.');
+      if (!SI.started) SI.started = new Date().toISOString();
+      SI.tech = cfg.name; save(SI_KEY, SI); siFixtures();
+    };
+    var nw = document.getElementById('si_new'); if (nw) nw.onclick = function () { if (!nw.dataset.sure) { nw.dataset.sure = 1; nw.textContent = 'Tap again to erase this inspection'; return; } try { localStorage.removeItem(SI_KEY); } catch (e) {} siStart(); };
+    document.getElementById('bk').onclick = home;
+  }
+  // ---------- Inspection templates ----------
+  // Item types: grade (Good/Fair/Poor, optional "none" choice), choice (options, each may carry a grade), text, psi, serial.
+  // why: printed on the report when the item ends up Poor. noneGrade: grade given when the "none" choice is picked.
+  function SHUT(id, label) { return { id: id, label: label, good: 'Turn fully and close all the way', fair: 'Stiff or corroded but they close', poor: 'Seized, won\'t close, or leaking', why: 'Shut-off valves that don\'t work mean water can\'t be stopped at the fixture in an emergency.' }; }
+  function TOILET() { return [
+    { id: 't_parts', label: 'Toilet tank parts (insides)', good: 'Fills and stops, flushes fully, no running', fair: 'Slow fill, weak flush, worn flapper', poor: 'Running, leaking inside, or not flushing', why: 'A running toilet wastes water and raises the water bill.' },
+    { id: 't_tank', label: 'Underside of tank', good: 'Dry, bolts clean', fair: 'Rusty bolts or mineral stains, but dry', poor: 'Dripping at the bolts or tank', why: 'A leak under the tank damages the floor and subfloor over time.' },
+    { id: 't_supply', label: 'Toilet supply line', good: 'Braided line, dry', fair: 'Older chrome or vinyl line, dry', poor: 'Leaking, or plastic-nut line', why: 'Plastic-nut supply lines are known to crack and flood bathrooms.' },
+    SHUT('t_shut', 'Toilet shut-off valve'),
+    { id: 't_stable', label: 'Toilet stability', good: 'Solid, no rocking', fair: 'Slight movement', poor: 'Rocks or loose', why: 'A loose toilet can break the wax seal and leak under the floor.' },
+    { id: 't_seat', label: 'Toilet seat stability', good: 'Tight, no cracks', fair: 'Slightly loose', poor: 'Broken or very loose' }
+  ]; }
+  function VANITY(id, label, none) { // faucet, drain and shut-offs graded separately; "none" on the faucet skips the rest
+    var f = { id: id + '_faucet', label: label + ': faucet', good: 'No drips, smooth handle, good flow', fair: 'Stiff, minor drip, worn finish', poor: 'Leaking, broken, or low flow' };
+    if (none) f.none = none;
+    var h = none ? { hide: {} } : {}; if (none) h.hide[id + '_faucet'] = ['none'];
+    return [f,
+      Object.assign({ id: id + '_drain', label: label + ': drain', good: 'Drains fast, no leaks', fair: 'Slow, or worn pop-up', poor: 'Leaking or clogged', why: 'Leaks under a vanity cause hidden cabinet and floor damage.' }, h),
+      Object.assign(SHUT(id + '_shut', label + ': shut-off valves and supply lines'), h)];
+  }
+  function BATH() { return TOILET().concat([
+  ].concat(VANITY('v1', 'Vanity 1'), VANITY('v2', 'Vanity 2', 'No second vanity'), [
+    { id: 'shower', label: 'Shower', none: 'No shower', good: 'No leaks, steady temperature, drains fast', fair: 'Drip at head, slow drain, or worn trim', poor: 'Leaking valve or drain, or scald risk', why: 'Shower valve and drain leaks run inside the wall and floor where they can\'t be seen.' },
+    { id: 'tub', label: 'Tub', none: 'No tub', good: 'No leaks, spout and drain work, overflow tight', fair: 'Slow drain or drip at spout', poor: 'Leaking overflow, drain, or spout', why: 'Tub overflow and drain leaks are a common cause of ceiling stains below.' }
+  ])); }
+  var SI_T = {
+    kitchen: { name: 'Kitchen', items: [
+      { id: 'k_faucet', label: 'Faucet', good: 'No drips, smooth handle, good flow', fair: 'Stiff, minor drip, worn finish', poor: 'Leaking, broken, low flow' },
+      SHUT('k_shutoff', 'Emergency shut-off valves'),
+      { id: 'k_drain', label: 'Drains', good: 'Drain fast, no leaks', fair: 'Slow, or old/mixed materials', poor: 'Leaking or clogged' },
+      { id: 'k_dwloop', label: 'Dishwasher drain hose (high loop)', none: 'No dishwasher', good: 'Has a high loop or air gap', fair: 'Loop is sagging', poor: 'No high loop',
+        why: 'Without a high loop, waste water from the sink drain can flow back into the dishwasher, creating unsanitary conditions.' },
+      { id: 'k_dwsupply', label: 'Dishwasher supply line', none: 'No dishwasher', good: 'Braided line, dry', fair: 'Old line, light corrosion', poor: 'Leaking, or old copper/plastic line' },
+      { id: 'k_underdw', label: 'Under dishwasher', none: 'No dishwasher', good: 'Dry, no stains', fair: 'Old stains, but dry now', poor: 'Active leak or damaged floor' },
+      { id: 'k_disposal', label: 'Disposal', none: 'No disposal', good: 'Quiet, no leaks', fair: 'Noisy, rusty, or getting old', poor: 'Leaking, jammed, or dead' },
+      { id: 'k_fridge', label: 'Fridge supply line', none: 'No fridge water line', good: 'Braided or copper line, dry, valve works', fair: 'Old plastic line or kinked, but dry', poor: 'Leaking, cracked, or valve won\'t shut off', why: 'Fridge water line leaks often go unnoticed behind the fridge until the floor is damaged.' }
+    ] },
+    bath: { name: 'Bathroom', items: BATH() },
+    powder: { name: 'Powder room', optional: 'No powder room', items: TOILET().concat(VANITY('v1', 'Vanity')) },
+    laundry: { name: 'Laundry', items: [
+      { id: 'w_hoses', label: 'Washing machine hoses', none: 'No washer', good: 'Braided hoses, dry', fair: 'Rubber hoses, or over 5 years old', poor: 'Bulging, cracked, or leaking', why: 'Burst washer hoses are one of the most common causes of water damage in a home.' },
+      { id: 'w_valves', label: 'Washer valve operation', none: 'No washer', good: 'Both turn easily and shut off fully', fair: 'Stiff or corroded', poor: 'Seized, leaking, or won\'t shut off', why: 'If the washer valves won\'t close, a burst hose can\'t be stopped at the machine.' },
+      { id: 'w_drain', label: 'Washer drain', none: 'No washer', good: 'Drains fine, no leaks', fair: 'Slow, or old drain box', poor: 'Overflowing or leaking' },
+      { id: 'l_sink', label: 'Laundry sink', none: 'No laundry sink', good: 'No leaks, faucet and drain work', fair: 'Drip or slow drain', poor: 'Leaking or clogged' }
+    ] },
+    wh: { name: 'Water heater', items: [
+      { id: 'wh_type', type: 'choice', label: 'Type', opts: [{ t: 'Gas tank' }, { t: 'Electric tank' }, { t: 'Hybrid (heat pump)' }, { t: 'Gas tankless' }] },
+      { id: 'wh_brand', type: 'choice', label: 'Brand', opts: [{ t: 'Rheem / Ruud' }, { t: 'A.O. Smith / State / American' }, { t: 'Bradford White' }, { t: 'Navien' }, { t: 'Rinnai' }, { t: 'Other' }] },
+      { id: 'wh_serial', type: 'serial', label: 'Serial number and age' },
+      { id: 'wh_exp', type: 'choice', label: 'Thermal expansion device (expansion tank)?', hide: { wh_type: ['Gas tankless'] }, opts: [{ t: 'Yes', g: 'good' }, { t: 'No', g: 'poor' }],
+        why: 'Without an expansion tank, pressure builds every time the water heats, stressing the tank, the T&P valve and fixtures.' },
+      { id: 'wh_corr', label: 'Corrosion', good: 'No rust at fittings or tank', fair: 'Light rust or mineral crust at fittings', poor: 'Heavy rust, or tank weeping', why: 'Heavy corrosion is a sign the water heater is close to leaking.' },
+      { id: 'wh_pipe', label: 'Pipe condition', good: 'Pipes and connectors sound', fair: 'Older connectors, light corrosion', poor: 'Leaking, badly corroded, or wrong materials' },
+      { id: 'wh_pan', label: 'Pan condition', none: 'No pan', good: 'Pan in place with a drain line', fair: 'Pan has no drain line, or is rusty', poor: 'Pan cracked or holding water', why: 'A failed pan lets a water heater leak reach the floor and ceilings below.' },
+      { id: 'wh_tp', label: 'T&P valve and discharge line', good: 'Full-size line to a safe spot', fair: 'Line too short or wrong material', poor: 'No discharge line, or valve leaking', why: 'The T&P valve is the water heater\'s safety release. Without a proper discharge line, scalding water or steam can spray into the room.' },
+      { id: 'wh_vent', label: 'Venting', hide: { wh_type: ['Electric tank', 'Hybrid (heat pump)'] }, good: 'Vent secure, proper slope and clearance', fair: 'Loose or rusty joints', poor: 'Disconnected, damaged, or backdrafting', why: 'A bad vent can let carbon monoxide into the home.' }
+    ] },
+    main: { name: 'Main shut-off', items: [
+      { id: 'm_cond', label: 'Main shut-off condition', none: 'No main shut-off found', noneGrade: 'poor', good: 'Turns and shuts the water off fully', fair: 'Stiff, old gate valve, or only partly closes', poor: 'Seized, leaking, or won\'t shut off',
+        why: 'Without a working main shut-off, water can\'t be stopped quickly when a pipe bursts.' },
+      { id: 'm_loc', type: 'text', label: 'Main shut-off location', ph: 'Garage wall, left of water heater', hide: { m_cond: ['none'] } },
+      { id: 'm_meter', type: 'choice', label: 'Is the water meter accessible?', opts: [{ t: 'Yes' }, { t: 'No' }] }
+    ] },
+    pressure: { name: 'Water pressure and leak test', items: [
+      { id: 'p_psi', type: 'psi', label: 'House water pressure' },
+      { id: 'p_prv', label: 'Pressure reducing valve (PRV)', none: 'No PRV', good: 'Holds pressure steady', fair: 'Old, or pressure creeps up', poor: 'Failed, leaking, or not regulating', why: 'A failed PRV lets street pressure into the house, which wears out fixtures and the water heater.' },
+      { id: 'p_test', type: 'choice', label: 'Simple pressure test for leaks (all water off, watch the gauge)', opts: [{ t: 'Held steady', g: 'good' }, { t: 'Pressure dropped', g: 'poor' }, { t: 'Not tested' }],
+        why: 'The pressure dropped with all water off, which points to a hidden leak somewhere in the plumbing.' }
+    ] },
+    piping: { name: 'Water piping', items: [
+      { id: 'h_pipe', type: 'choice', label: 'Main water pipe material', opts: [{ t: 'Copper', g: 'good' }, { t: 'PEX', g: 'good' }, { t: 'CPVC', g: 'fair' }, { t: 'Polybutylene', g: 'poor' }, { t: 'Galvanized', g: 'poor' }, { t: 'Mixed' }],
+        why: 'Polybutylene and galvanized pipe are known to fail with age and are a common reason for repiping.' }
+    ] },
+    crawl: { name: 'Crawl space', optional: 'No crawl space (slab)', items: [
+      { id: 'c_pipe', label: 'Crawl space water piping', good: 'Dry, supported, no corrosion', fair: 'Sagging, older materials, or light corrosion', poor: 'Active leaks or failing pipe', why: 'Leaks in the crawl space can rot framing and cause mold before anyone notices.' },
+      { id: 'c_drain', label: 'Crawl space drain lines', good: 'Supported, no leaks', fair: 'Sagging (bellies) or older materials', poor: 'Leaking or broken', why: 'Leaking drain lines put sewage under the house.' },
+      { id: 'c_wet', label: 'Moisture and standing water', good: 'Dry', fair: 'Damp areas or old water marks', poor: 'Standing water' }
+    ] },
+    outdoor: { name: 'Outdoor', items: [
+      { id: 'o_spig', label: 'Outdoor spigots', good: 'Shut off fully, no leaks', fair: 'Stiff or dripping', poor: 'Leaking inside the wall, broken, or frozen', why: 'A spigot leaking inside the wall can soak the wall for months before it shows.' },
+      { id: 'o_irr', label: 'Irrigation backflow preventer', none: 'No irrigation', good: 'In place, no leaks', fair: 'Old or not tested', poor: 'Missing or leaking', why: 'Without a working backflow preventer, irrigation water can be pulled back into the home\'s drinking water.' },
+      { id: 'o_clean', label: 'Sewer cleanout', none: 'No cleanout found', noneGrade: 'fair', good: 'Found, capped, accessible', fair: 'Cap cracked or buried', poor: 'Broken or missing cap', why: 'A broken or missing cleanout cap lets debris and water into the sewer line.' }
+    ] },
+    gas: { name: 'Gas', optional: 'No gas in the home', items: [
+      { id: 'g_conn', label: 'Gas appliance connectors', good: 'Approved flex connectors with shut-offs', fair: 'Older connectors', poor: 'Uncoated brass connectors, or no shut-off', why: 'Old uncoated brass gas connectors can crack and leak gas.' },
+      { id: 'g_leak', type: 'choice', label: 'Gas leak check', opts: [{ t: 'No leaks found', g: 'good' }, { t: 'Leak found', g: 'poor' }, { t: 'Not checked' }], why: 'A gas leak was found. This needs to be repaired right away.' }
+    ] }
+  };
+  var SI_DEFAULT = [
+    { k: 'kitchen', t: 'kitchen' }, { k: 'primary', t: 'bath', name: 'Primary bath' }, { k: 'powder', t: 'powder' },
+    { k: 'laundry', t: 'laundry' }, { k: 'wh1', t: 'wh' }, { k: 'main', t: 'main' }, { k: 'pressure', t: 'pressure' },
+    { k: 'piping', t: 'piping' }, { k: 'crawl', t: 'crawl' }, { k: 'outdoor', t: 'outdoor' }, { k: 'gas', t: 'gas' }
+  ];
+  var SI_G = { good: 'Good', fair: 'Fair', poor: 'Poor' };
+
+  // ---------- helpers ----------
+  function siInit() { if (!SI.areas) SI.areas = JSON.parse(JSON.stringify(SI_DEFAULT)); SI.r = SI.r || {}; }
+  function siName(inst) {
+    var t = SI_T[inst.t];
+    if (inst.t === 'wh') { var n = SI.areas.filter(function (x) { return x.t === 'wh'; }); return n.length > 1 ? 'Water heater ' + (n.indexOf(inst) + 1) : 'Water heater'; }
+    return inst.name || t.name;
+  }
+  function siR(inst, it) { var key = inst.k + '.' + it.id; return SI.r[key] || (SI.r[key] = { g: '', c: '', ph: [] }); }
+  function siPeek(inst, id) { return SI.r[inst.k + '.' + id]; }
+  function siVisible(inst) {
+    return SI_T[inst.t].items.filter(function (it) {
+      if (!it.hide) return true;
+      return !Object.keys(it.hide).some(function (id) { var r = siPeek(inst, id); var v = r && (r.v || r.g); return v && it.hide[id].indexOf(v) >= 0; });
+    });
+  }
+  function siEff(it, r) { // effective grade
+    if (!r) return '';
+    if (r.g === 'none') return it.noneGrade || '';
+    return r.g || '';
+  }
+  function siAnswered(it, r) {
+    if (!r) return false;
+    if (it.type === 'choice' || it.type === 'text') return !!r.v || (it.type === 'text' && r.seen);
+    if (it.type === 'psi') return r.v !== undefined && r.v !== '';
+    if (it.type === 'serial') return !!(r.v || r.year) && r.ph.length > 0;
+    return !!r.g;
+  }
+  function siNeedsPhoto(it, r) { return it.type !== 'serial' && siEff(it, r) === 'poor'; }
+  function siDone(inst) { if (inst.absent) return true; return siVisible(inst).every(function (it) { return siAnswered(it, siPeek(inst, it.id)); }); }
+  function siCount(inst) { var v = siVisible(inst); return { d: v.filter(function (it) { return siAnswered(it, siPeek(inst, it.id)); }).length, n: v.length }; }
+  function siSave() { try { localStorage.setItem(SI_KEY, JSON.stringify(SI)); return true; } catch (e) { toast('Phone storage is full. Remove a photo and try again.'); return false; } }
+  function siChip(g, none) { return '<span class="gchip ' + (g || 'none') + '">' + (g ? SI_G[g] : (none ? 'N/A' : 'Not graded')) + '</span>'; }
+  function siItemChip(it, r) {
+    if (!siAnswered(it, r)) return siChip('');
+    var g = siEff(it, r); if (g) return siChip(g);
+    return '<span class="gchip none">' + esc(r.g === 'none' ? 'None' : (it.type === 'serial' ? 'Done' : (r.v || 'Done'))) + '</span>';
+  }
+
+  // ---------- water heater serial decoding ----------
+  var BW_Y = 'ABCDEFGHJKLMNPSTWXYZ', BW_M = 'ABCDEFGHJKLM';
+  function siDecode(brand, serial) {
+    var s = String(serial || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), now = new Date().getFullYear(), m;
+    if (!s) return null;
+    if (/Bradford/.test(brand)) {
+      var yi = BW_Y.indexOf(s[0]), mi = BW_M.indexOf(s[1]); if (yi < 0 || mi < 0) return null;
+      var y = 1984 + yi; while (y + 20 <= now) y += 20; return { y: y, m: mi + 1 };
+    }
+    if (/Rheem/.test(brand)) { m = s.match(/\d{4}/); if (!m) return null; var mo = +m[0].slice(0, 2), yy = +m[0].slice(2); if (mo < 1 || mo > 12) return null; var yr = 2000 + yy; if (yr > now) yr -= 100; return { y: yr, m: mo }; }
+    if (/Smith/.test(brand)) { m = s.match(/^\d{4}/); if (!m) return null; var y2 = 2000 + +m[0].slice(0, 2), wk = +m[0].slice(2); if (wk < 1 || wk > 53 || y2 > now) return null; return { y: y2, m: Math.min(12, Math.ceil(wk / 4.35)) }; }
+    return null;
+  }
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function siAgeGrade(type, age) {
+    if (age == null || isNaN(age)) return '';
+    var tl = /tankless/i.test(type || ''); if (age >= (tl ? 20 : 12)) return 'poor'; if (age >= (tl ? 15 : 8)) return 'fair'; return 'good';
+  }
+  function siAge(r) { if (!r || !r.year) return null; var d = new Date(), a = d.getFullYear() - r.year; if (r.month && d.getMonth() + 1 < r.month) a--; return Math.max(0, a); }
+
+  // ---------- screens ----------
+  function siFixtures() {
+    siInit();
+    var html = '<div class="card"><p class="crumb">' + esc(SI.customer) + ' · ' + esc(SI.address) + '</p><h2 style="margin-bottom:10px">Areas</h2>';
+    SI.areas.forEach(function (inst, i) {
+      var c = siCount(inst);
+      html += '<button class="sirow" data-a="' + i + '"><span>' + esc(siName(inst)) + '</span><span class="muted">' + (inst.absent ? 'Not in home' : c.d + ' of ' + c.n) + (siDone(inst) ? ' ✓' : '') + '</span></button>';
+      var nx = SI.areas[i + 1];
+      if (inst.t === 'bath' || inst.t === 'powder') { if (!nx || (nx.t !== 'bath' && nx.t !== 'powder')) html += '<button class="big ghost" id="si_addb" style="margin:10px 0 4px">+ Add bathroom</button>'; }
+      if (inst.t === 'wh' && (!nx || nx.t !== 'wh')) html += '<button class="big ghost" id="si_addw" style="margin:10px 0 4px">+ Add water heater</button>';
+    });
+    var all = SI.areas.every(siDone);
+    html += '<div style="height:14px"></div><button class="big' + (all ? '' : ' ghost') + '" id="si_rep">' + (all ? 'Build report' : 'Build report (not finished)') + '</button><button class="back" id="bk">← Customer info</button></div>';
+    show('quote', 'Safety inspection', html);
+    app.querySelectorAll('.sirow').forEach(function (b) { b.onclick = function () { siArea(+b.dataset.a); }; });
+    document.getElementById('si_addb').onclick = function () { siBathName(-1); };
+    document.getElementById('si_addw').onclick = function () {
+      var last = -1; SI.areas.forEach(function (x, i) { if (x.t === 'wh') last = i; });
+      SI.areas.splice(last + 1, 0, { k: 'wh' + Date.now(), t: 'wh' }); siSave(); siArea(last + 1);
+    };
+    document.getElementById('si_rep').onclick = siReport;
+    document.getElementById('bk').onclick = siStart;
+  }
+  function siBathName(ai) { // ai = -1 adds a new bathroom
+    var inst = ai >= 0 ? SI.areas[ai] : null, n = SI.areas.filter(function (x) { return x.t === 'bath'; }).length + 1;
+    var html = '<div class="card"><h2 style="margin-bottom:4px">' + (inst ? 'Rename bathroom' : 'Bath ' + n) + '</h2><p class="sub">Which bathroom is this?</p>' +
+      '<input id="si_bn" autocomplete="off" placeholder="Blue bath, top of stairs, boys\' bath…" value="' + esc(inst ? (inst.label || '') : '') + '">' +
+      '<div style="height:14px"></div><button class="big" id="si_ok">' + (inst ? 'Save' : 'Start this bathroom') + '</button><button class="back" id="bk">← Back</button></div>';
+    show('quote', 'Bathroom', html);
+    document.getElementById('si_bn').focus();
+    document.getElementById('si_ok').onclick = function () {
+      var v = document.getElementById('si_bn').value.trim(); if (!v) return toast('Name the bathroom so the report is clear.');
+      if (inst) { inst.label = v; inst.name = inst.name.replace(/ · .*$/, '') + ' · ' + v; siSave(); return siArea(ai); }
+      var last = -1; SI.areas.forEach(function (x, i) { if (x.t === 'bath' || x.t === 'powder') last = i; });
+      SI.areas.splice(last + 1, 0, { k: 'bath' + Date.now(), t: 'bath', label: v, name: 'Bath ' + n + ' · ' + v }); siSave(); siArea(last + 1);
+    };
+    document.getElementById('bk').onclick = function () { if (inst) siArea(ai); else siFixtures(); };
+  }
+  function siArea(ai) {
+    var inst = SI.areas[ai], t = SI_T[inst.t], items = siVisible(inst), extra = (inst.t === 'bath' && inst.k !== 'primary') || (inst.t === 'wh' && SI.areas.filter(function (x) { return x.t === 'wh'; }).length > 1);
+    var html = '<div class="card"><p class="crumb">' + esc(SI.customer) + '</p><h2 style="margin-bottom:10px">' + esc(siName(inst)) + '</h2>';
+    if (inst.absent) html += '<p class="sub">Marked as not in this home.</p><button class="big ghost" id="si_back_in">Undo: this home has one</button>';
+    else {
+      items.forEach(function (it, k) { html += '<button class="sirow" data-k="' + k + '"><span>' + esc(it.label) + '</span>' + siItemChip(it, siPeek(inst, it.id)) + '</button>'; });
+      var first = -1; items.some(function (it, k) { if (!siAnswered(it, siPeek(inst, it.id))) { first = k; return true; } });
+      html += '<div style="height:14px"></div>' + (first >= 0 ? '<button class="big" id="si_next">' + (first ? 'Continue' : 'Start') + '</button>' : '<button class="big" id="si_areas">Done — back to areas</button>');
+      if (t.optional) html += '<button class="big ghost" id="si_absent">' + esc(t.optional) + '</button>';
+    }
+    if (inst.label) html += '<button class="big ghost" id="si_ren">Rename</button>';
+    if (extra) html += '<button class="big ghost" id="si_del" style="color:var(--bad);border-color:var(--bad)">Remove ' + (inst.t === 'wh' ? 'this water heater' : 'this bathroom') + '</button>';
+    html += '<button class="back" id="bk">← Areas</button></div>';
+    show('quote', siName(inst), html);
+    app.querySelectorAll('.sirow').forEach(function (b) { b.onclick = function () { siItem(ai, +b.dataset.k); }; });
+    var e;
+    if ((e = document.getElementById('si_next'))) e.onclick = function () { siItem(ai, first); };
+    if ((e = document.getElementById('si_areas'))) e.onclick = siFixtures;
+    if ((e = document.getElementById('si_absent'))) e.onclick = function () { inst.absent = true; siSave(); siFixtures(); };
+    if ((e = document.getElementById('si_back_in'))) e.onclick = function () { inst.absent = false; siSave(); siArea(ai); };
+    if ((e = document.getElementById('si_ren'))) e.onclick = function () { siBathName(ai); };
+    if ((e = document.getElementById('si_del'))) e.onclick = function () { var b = this; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to remove'; return; } SI.areas.splice(ai, 1); siSave(); siFixtures(); };
+    document.getElementById('bk').onclick = siFixtures;
+  }
+  function siItem(ai, k) {
+    var inst = SI.areas[ai], items = siVisible(inst), it = items[k], r = siR(inst, it), aname = siName(inst);
+    function photosHtml(label) {
+      return '<label>' + label + '</label><div class="thumbs">' + r.ph.map(function (src, i) { return '<div><img src="' + src + '" alt=""><button data-x="' + i + '" aria-label="Remove photo">×</button></div>'; }).join('') + '</div>' +
+        '<input type="file" id="si_ph" accept="image/*" capture="environment" style="display:none"><button class="big ghost" id="si_add">' + (r.ph.length ? 'Add another photo' : 'Add photo') + '</button>';
+    }
+    function draw() {
+      var html = '<div class="card"><p class="crumb">' + esc(aname) + ' · ' + (k + 1) + ' of ' + items.length + '</p><h2 style="margin-bottom:12px">' + esc(it.label) + '</h2>';
+      var typ = it.type || 'grade';
+      if (typ === 'grade') {
+        ['good', 'fair', 'poor'].forEach(function (g) { html += '<button class="gbtn ' + g + (r.g === g ? ' sel' : '') + '" data-g="' + g + '"><b>' + SI_G[g] + '</b>' + esc(it[g]) + '</button>'; });
+        if (it.none) html += '<button class="opt' + (r.g === 'none' ? ' sel' : '') + '" data-g="none">' + esc(it.none) + '</button>';
+      } else if (typ === 'choice') {
+        it.opts.forEach(function (o) { html += '<button class="opt' + (r.v === o.t ? ' sel' : '') + '" data-v="' + esc(o.t) + '">' + esc(o.t) + (o.g ? ' <span class="gchip ' + o.g + '" style="float:right">' + SI_G[o.g] + '</span>' : '') + '</button>'; });
+      } else if (typ === 'text') {
+        html += '<input id="si_tx" autocomplete="off" placeholder="' + esc(it.ph || '') + '" value="' + esc(r.v || '') + '">';
+      } else if (typ === 'psi') {
+        html += '<label>Pressure (psi)</label><input id="si_psi" inputmode="numeric" placeholder="e.g. 65" value="' + esc(r.v == null ? '' : r.v) + '">' +
+          '<p class="note">Good 40–80 psi · Fair under 40 · Poor over 80 (code limit)</p>' + (r.g ? '<p style="margin:8px 0 0">' + siChip(r.g) + '</p>' : '');
+      } else if (typ === 'serial') {
+        var brand = (siPeek(inst, 'wh_brand') || {}).v || '', type = (siPeek(inst, 'wh_type') || {}).v || '';
+        html += photosHtml('Photo of the data plate (required)') +
+          (window.BarcodeDetector ? '<p class="note">The serial barcode is read from the photo automatically when it can be.</p>' : '') +
+          '<label>Serial number</label><input id="si_sn" autocomplete="off" autocapitalize="characters" value="' + esc(r.v || '') + '">' +
+          '<p class="note">iPhone: tap the box, then tap Scan Text and point at the serial.</p>' +
+          '<div class="row"><div><label>Month made</label><select id="si_mo"><option value="">—</option>' + MON.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (r.month === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>' +
+          '<div><label>Year made</label><input id="si_yr" inputmode="numeric" placeholder="e.g. 2015" value="' + esc(r.year || '') + '"></div></div>' +
+          '<p class="note" id="si_dec">' + (brand ? '' : 'Pick the brand first and the year fills in from the serial when it can.') + '</p>' +
+          '<p id="si_agep" style="margin:8px 0 0"></p>';
+      }
+      if (siNeedsPhoto(it, r)) { if (it.why) html += '<p class="tip">' + esc(it.why) + '</p>'; html += photosHtml('Photos (required for Poor)'); }
+      html += '<label>Comments</label><textarea id="si_cm" placeholder="Optional">' + esc(r.c) + '</textarea>' +
+        '<div style="height:14px"></div><button class="big" id="si_ok">' + (k + 1 < items.length ? 'Next' : 'Finish ' + esc(aname)) + '</button><button class="back" id="bk">← Back</button></div>';
+      show('quote', aname, html);
+      var cm = document.getElementById('si_cm');
+      function keep() { r.c = cm.value; var e; if ((e = document.getElementById('si_tx'))) r.v = e.value.trim(); if ((e = document.getElementById('si_sn'))) r.v = e.value.trim().toUpperCase(); }
+      cm.oninput = function () { r.c = cm.value; };
+      app.querySelectorAll('.gbtn, .opt[data-g]').forEach(function (b) { b.onclick = function () { keep(); r.g = b.dataset.g; if (!siNeedsPhoto(it, r)) r.ph = []; siSave(); draw(); }; });
+      app.querySelectorAll('.opt[data-v]').forEach(function (b) { b.onclick = function () {
+        keep(); r.v = b.dataset.v; var o = it.opts.filter(function (x) { return x.t === r.v; })[0]; r.g = (o && o.g) || '';
+        if (!siNeedsPhoto(it, r)) r.ph = []; siSave(); if (!siNeedsPhoto(it, r)) next(); else draw();
+      }; });
+      var psi = document.getElementById('si_psi');
+      if (psi) psi.oninput = function () { var was = siNeedsPhoto(it, r), v = parseInt(psi.value, 10); r.v = isNaN(v) ? '' : v; r.g = isNaN(v) ? '' : (v > 80 ? 'poor' : (v < 40 ? 'fair' : 'good')); siSave();
+        if (was !== siNeedsPhoto(it, r)) { if (!siNeedsPhoto(it, r)) r.ph = []; r.c = cm.value; draw(); var e = document.getElementById('si_psi'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); } };
+      var sn = document.getElementById('si_sn');
+      if (sn) {
+        var yr = document.getElementById('si_yr'), mo = document.getElementById('si_mo');
+        var showAge = function () {
+          var a = siAge(r), g = siAgeGrade((siPeek(inst, 'wh_type') || {}).v, a); r.g = g;
+          document.getElementById('si_agep').innerHTML = a == null ? '' : 'About <b>' + a + ' year' + (a === 1 ? '' : 's') + ' old</b> ' + siChip(g);
+        };
+        var decode = function () {
+          var d = siDecode((siPeek(inst, 'wh_brand') || {}).v || '', sn.value), el = document.getElementById('si_dec');
+          if (d) { r.year = d.y; r.month = d.m; yr.value = d.y; mo.value = String(d.m); el.textContent = 'Made ' + MON[d.m - 1] + ' ' + d.y + ', read from the serial. Check it looks right.'; el.className = 'note ok'; }
+          else if (sn.value.trim() && (siPeek(inst, 'wh_brand') || {}).v) { el.textContent = 'Couldn\'t read the date from this serial. Enter the year from the data plate.'; el.className = 'note'; }
+          showAge();
+        };
+        sn.oninput = function () { r.v = sn.value.trim().toUpperCase(); decode(); };
+        yr.oninput = function () { var v = parseInt(yr.value, 10); r.year = (v > 1950 && v <= new Date().getFullYear()) ? v : null; showAge(); };
+        mo.onchange = function () { r.month = mo.value ? +mo.value : null; showAge(); };
+        showAge();
+      }
+      app.querySelectorAll('.thumbs button').forEach(function (b) { b.onclick = function () { keep(); r.ph.splice(+b.dataset.x, 1); siSave(); draw(); }; });
+      var add = document.getElementById('si_add'), inp = document.getElementById('si_ph');
+      if (add) {
+        add.onclick = function () { keep(); inp.click(); };
+        inp.onchange = function () {
+          var f = inp.files && inp.files[0]; if (!f) return; add.disabled = true; add.textContent = 'Adding photo…';
+          if (it.type === 'serial' && window.BarcodeDetector && !r.v) {
+            try { createImageBitmap(f).then(function (bm) { return new BarcodeDetector().detect(bm); }).then(function (codes) {
+              var best = (codes || []).map(function (c) { return String(c.rawValue || '').trim(); }).filter(function (v) { return /^[A-Za-z0-9-]{6,}$/.test(v); }).sort(function (a, b) { return b.length - a.length; })[0];
+              if (best && !r.v) { r.v = best.toUpperCase(); var d = siDecode((siPeek(inst, 'wh_brand') || {}).v || '', r.v); if (d) { r.year = d.y; r.month = d.m; } r.g = siAgeGrade((siPeek(inst, 'wh_type') || {}).v, siAge(r)); siSave(); draw(); toast('Serial read from the barcode. Check it.'); }
+            }).catch(function () {}); } catch (e) {}
+          }
+          siShrink(f).then(function (src) { r.ph.push(src); if (!siSave()) r.ph.pop(); draw(); }, function () { toast('Couldn\'t read that photo.'); draw(); });
+        };
+      }
+      function next() { siSave(); var its = siVisible(inst), ni = its.indexOf(it) + 1; items = its; if (ni < its.length) siItem(ai, ni); else siArea(ai); }
+      document.getElementById('si_ok').onclick = function () {
+        keep(); r.c = cm.value.trim();
+        if (typ === 'text') r.seen = true;
+        if (!siAnswered(it, r)) {
+          if (typ === 'serial') return toast(r.ph.length ? 'Enter the serial number or the year made.' : 'Take a photo of the data plate.');
+          if (typ === 'psi') return toast('Enter the pressure.');
+          return toast(typ === 'grade' ? 'Pick a grade.' : 'Pick an answer.');
+        }
+        if (siNeedsPhoto(it, r) && !r.ph.length) return toast('Add a photo for a Poor grade.');
+        next();
+      };
+      document.getElementById('bk').onclick = function () { keep(); siSave(); if (k) siItem(ai, k - 1); else siArea(ai); };
+    }
+    draw();
+  }
+  // Shrink a camera photo so many fit in phone storage.
+  function siShrink(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { var m = 900, w = img.naturalWidth, h = img.naturalHeight, sc = Math.min(1, m / Math.max(w, h)); var c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.6)); };
+      img.onerror = function () { URL.revokeObjectURL(url); no(); };
+      img.src = url;
+    });
+  }
+  function siReport() {
+    siInit();
+    var rows = [], details = [], absent = [], n = { good: 0, fair: 0, poor: 0 }, left = 0;
+    SI.areas.forEach(function (inst) {
+      var nm = siName(inst);
+      if (inst.absent) { absent.push(SI_T[inst.t].optional); return; }
+      siVisible(inst).forEach(function (it) {
+        var r = siPeek(inst, it.id);
+        if (!siAnswered(it, r)) { left++; return; }
+        var g = siEff(it, r), desc = '';
+        if (it.type === 'serial') {
+          var ty = (siPeek(inst, 'wh_type') || {}).v, br = (siPeek(inst, 'wh_brand') || {}).v, a = siAge(r);
+          desc = [br, ty].filter(Boolean).join(' ') + (r.v ? ' · Serial ' + r.v : '') + (r.year ? ' · Made ' + (r.month ? MON[r.month - 1] + ' ' : '') + r.year + ' (about ' + a + ' yrs old)' : '');
+          details.push({ nm: nm, label: 'Brand, serial and age', v: desc, c: r.c, ph: r.ph });
+          if (g) { rows.push({ nm: nm, label: 'Water heater age', g: g, desc: 'About ' + a + ' years old', why: g === 'poor' ? 'Most tank water heaters last 8–12 years. Past that, the chance of a leak or failure goes up.' : '', c: r.c, ph: [] }); n[g]++; }
+          return;
+        }
+        if (it.type === 'psi') desc = r.v + ' psi';
+        else if (it.type === 'choice') desc = r.v;
+        else if (it.type === 'text') desc = r.v || '—';
+        else desc = r.g === 'none' ? it.none : it[r.g];
+        if (!g && (it.id === 'wh_type' || it.id === 'wh_brand')) return;
+        if (!g) { if (r.g === 'none') absent.push(nm + ': ' + it.none); else details.push({ nm: nm, label: it.label, v: desc, c: r.c }); return; }
+        n[g]++; rows.push({ nm: nm, label: it.label, g: g, desc: desc, why: g === 'poor' ? it.why : '', c: r.c, ph: r.ph || [] });
+      });
+    });
+    if (!rows.length && !details.length) return toast('Grade at least one item first.');
+    var order = { poor: 0, fair: 1, good: 2 }; rows.sort(function (x, y) { return order[x.g] - order[y.g]; });
+    var d = new Date(SI.started || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    var html = '<div class="card rep"><h1>Plumbing Safety Inspection</h1><p class="sub" style="margin:4px 0 10px">Avery &amp; Sons Plumbing + Tankless · (843) 305-5555 · averysplumbing.com</p>' +
+      '<p style="margin:0;font-size:14px"><b>' + esc(SI.customer) + '</b><br>' + esc(SI.address) + (SI.phone ? '<br>' + esc(SI.phone) : '') + (SI.email ? '<br>' + esc(SI.email) : '') + '</p>' +
+      '<p class="muted" style="margin:6px 0 0">Inspected ' + esc(d) + ' by ' + esc(SI.tech || cfg.name) + '</p>' +
+      '<div class="sum"><div style="background:#ffebee;color:var(--bad)">' + n.poor + '<span>Poor</span></div><div style="background:#fff8e1;color:#8a6200">' + n.fair + '<span>Fair</span></div><div style="background:#e8f5e9;color:var(--ok)">' + n.good + '<span>Good</span></div></div>' +
+      '<p class="muted" style="margin:0 0 6px">Good: works properly, no action needed. Fair: works but worn or aging; plan for repair or replacement. Poor: failed, leaking or unsafe; repair now.</p>';
+    rows.forEach(function (x) {
+      html += '<div class="item"><h3><span>' + esc(x.nm) + ': ' + esc(x.label) + '</span>' + siChip(x.g) + '</h3><p class="why">' + esc(x.desc) + '</p>' +
+        (x.why ? '<p class="why"><b>Why it matters:</b> ' + esc(x.why) + '</p>' : '') + (x.c ? '<p class="cm">Tech comment: ' + esc(x.c) + '</p>' : '') +
+        (x.ph.length ? '<div class="ph">' + x.ph.map(function (src) { return '<img src="' + src + '" alt="">'; }).join('') + '</div>' : '') + '</div>';
+    });
+    if (details.length) {
+      html += '<h2 style="margin:18px 0 4px">Home details</h2>';
+      details.forEach(function (x) { html += '<div class="item"><h3><span>' + esc(x.nm) + ': ' + esc(x.label) + '</span></h3><p class="why">' + esc(x.v) + '</p>' + (x.c ? '<p class="cm">Tech comment: ' + esc(x.c) + '</p>' : '') + (x.ph && x.ph.length ? '<div class="ph">' + x.ph.map(function (src) { return '<img src="' + src + '" alt="">'; }).join('') + '</div>' : '') + '</div>'; });
+    }
+    if (absent.length) html += '<h2 style="margin:18px 0 4px">Not present</h2><p class="why">' + absent.map(esc).join(' · ') + '</p>';
+    html += '</div><div class="card noprint">' + (left ? '<p class="msg" style="margin:0 0 10px">' + left + ' item' + (left === 1 ? ' is' : 's are') + ' not finished yet and won\'t show on the report.</p>' : '') +
+      '<button class="big" id="si_print">Print or save as PDF</button><button class="back" id="bk">← Areas</button></div>';
+    show('quote', 'Inspection report', html);
+    document.getElementById('si_print').onclick = function () { window.print(); };
+    document.getElementById('bk').onclick = siFixtures;
+  }
 
   // ----- Realtors: home inspection repairs. Items from RTCore; prices from the server when available -----
   var RT = null;
