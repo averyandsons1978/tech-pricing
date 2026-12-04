@@ -1361,6 +1361,114 @@ var RT_PRICES = {
       img.src = url;
     });
   }
+  // ---------- Inspection report as a real PDF (iPhone home-screen apps can't print) ----------
+  var HW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  var WIN = { '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151, '…': 133, '™': 153 };
+  function pdfByte(ch) { var c = ch.charCodeAt(0); if (c < 128 || (c >= 160 && c < 256)) return c; return WIN[ch] || (ch === '✓' ? 0 : 63); }
+  function pdfW(t, size, bold) { var w = 0; for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); w += (c >= 32 && c < 127) ? HW[c - 32] : 556; } return w * size / 1000 * (bold ? 1.09 : 1); }
+  function pdfEsc(t) { var o = ''; for (var i = 0; i < t.length; i++) { var b = pdfByte(t[i]); if (!b) continue; var ch = String.fromCharCode(b); o += (ch === '(' || ch === ')' || ch === '\\') ? '\\' + ch : ch; } return o; }
+  function pdfWrap(t, size, bold, maxW) {
+    var out = []; String(t || '').split('\n').forEach(function (para) {
+      var words = para.split(/\s+/), line = '';
+      words.forEach(function (w) { var test = line ? line + ' ' + w : w; if (pdfW(test, size, bold) > maxW && line) { out.push(line); line = w; } else line = test; });
+      out.push(line);
+    }); return out;
+  }
+  function jpegInfo(bytes) { // width/height from the JPEG SOF marker
+    var i = 2; while (i < bytes.length) { if (bytes[i] !== 0xFF) { i++; continue; } var m = bytes[i + 1], len = (bytes[i + 2] << 8) | bytes[i + 3];
+      if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: (bytes[i + 5] << 8) | bytes[i + 6], w: (bytes[i + 7] << 8) | bytes[i + 8] };
+      i += 2 + len; } return null;
+  }
+  function b64bytes(dataUrl) { var s = atob(String(dataUrl).split(',')[1] || ''), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+  function siPdf(D) {
+    var PW = 612, PH = 792, M = 42, CW = PW - 2 * M, pages = [], cur = null, y = 0, imgs = [];
+    var COL = { poor: [0.776, 0.157, 0.157], fair: [0.878, 0.659, 0], good: [0.18, 0.49, 0.196], ink: [0.114, 0.153, 0.2], mut: [0.357, 0.408, 0.471], blue: [0.082, 0.396, 0.753] };
+    function rgb(c, fill) { return c.map(function (v) { return v.toFixed(3); }).join(' ') + (fill ? ' rg' : ' RG'); }
+    function page() { cur = []; pages.push(cur); y = PH - M; }
+    function need(h) { if (y - h < M) page(); }
+    function text(t, x, size, bold, color) { cur.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + rgb(color || COL.ink, true) + ' ' + x.toFixed(1) + ' ' + y.toFixed(1) + ' Td (' + pdfEsc(t) + ') Tj ET'); }
+    function para(t, size, bold, color, indent) { var x = M + (indent || 0); pdfWrap(t, size, bold, CW - (indent || 0)).forEach(function (ln) { need(size * 1.35); y -= size * 1.35; text(ln, x, size, bold, color); }); }
+    function rule() { need(10); y -= 6; cur.push(rgb([0.86, 0.886, 0.918]) + ' 0.8 w ' + M + ' ' + y.toFixed(1) + ' m ' + (PW - M) + ' ' + y.toFixed(1) + ' l S'); y -= 4; }
+    function chip(g) { var t = SI_G[g], w = pdfW(t, 9, true) + 14, x = PW - M - w; cur.push(rgb(COL[g], true) + ' ' + x.toFixed(1) + ' ' + (y - 3).toFixed(1) + ' ' + w.toFixed(1) + ' 14 re f'); cur.push('BT /F2 9 Tf ' + rgb(g === 'fair' ? [0.24, 0.15, 0] : [1, 1, 1], true) + ' ' + (x + 7).toFixed(1) + ' ' + (y + 1).toFixed(1) + ' Td (' + t + ') Tj ET'); return w; }
+    function photos(list) {
+      var col = 0, rowH = 0, gap = 10, maxW = (CW - gap) / 2, maxH = 190;
+      list.forEach(function (src) {
+        var bytes = b64bytes(src), info = jpegInfo(bytes); if (!info) return;
+        var sc = Math.min(maxW / info.w, maxH / info.h), w = info.w * sc, h = info.h * sc;
+        if (col === 0) { need(h + 8); y -= 6; rowH = 0; }
+        imgs.push({ bytes: bytes, w: info.w, h: info.h }); var name = '/Im' + imgs.length;
+        cur.push('q ' + w.toFixed(1) + ' 0 0 ' + h.toFixed(1) + ' ' + (M + col * (maxW + gap)).toFixed(1) + ' ' + (y - h).toFixed(1) + ' cm ' + name + ' Do Q');
+        cur.imgs = (cur.imgs || []).concat(name); rowH = Math.max(rowH, h);
+        col++; if (col === 2) { col = 0; y -= rowH; }
+      });
+      if (col) y -= rowH;
+    }
+    function item(x) {
+      var head = x.nm + ': ' + x.label, lines = pdfWrap(head, 11.5, true, CW - 70);
+      need(lines.length * 15 + 30); rule();
+      lines.forEach(function (ln, i) { y -= 15; text(ln, M, 11.5, true); if (i === 0 && x.g) chip(x.g); });
+      if (x.desc) para(x.desc, 10, false, COL.ink);
+      if (x.why) para('Why it matters: ' + x.why, 10, false, COL.ink);
+      if (x.c) para('Tech comment: ' + x.c, 10, false, COL.mut);
+      if (x.ph && x.ph.length) photos(x.ph);
+      y -= 4;
+    }
+    page();
+    y -= 20; text('Plumbing Safety Inspection', M, 20, true, COL.blue);
+    para('Avery & Sons Plumbing + Tankless · (843) 305-5555 · averysplumbing.com', 10, false, COL.mut);
+    y -= 8; para(D.customer, 12, true); para(D.address, 10.5);
+    if (D.phone) para(D.phone, 10.5); if (D.email) para(D.email, 10.5);
+    para('Inspected ' + D.date + ' by ' + D.tech, 10, false, COL.mut);
+    y -= 14; need(40);
+    ['poor', 'fair', 'good'].forEach(function (g, i) {
+      var bw = (CW - 20) / 3, x = M + i * (bw + 10);
+      cur.push(rgb(COL[g], true) + ' ' + x.toFixed(1) + ' ' + (y - 34).toFixed(1) + ' ' + bw.toFixed(1) + ' 36 re f');
+      var lbl = D.n[g] + ' ' + SI_G[g], tw = pdfW(lbl, 14, true);
+      cur.push('BT /F2 14 Tf ' + rgb(g === 'fair' ? [0.24, 0.15, 0] : [1, 1, 1], true) + ' ' + (x + (bw - tw) / 2).toFixed(1) + ' ' + (y - 21).toFixed(1) + ' Td (' + pdfEsc(lbl) + ') Tj ET');
+    });
+    y -= 44;
+    para('Good: works properly, no action needed. Fair: works but worn or aging; plan for repair or replacement. Poor: failed, leaking or unsafe; repair now.', 9, false, COL.mut);
+    y -= 6;
+    D.rows.forEach(item);
+    if (D.details.length) { need(40); y -= 14; para('Home details', 15, true); D.details.forEach(function (x) { item({ nm: x.nm, label: x.label, desc: x.v, c: x.c, ph: x.ph }); }); }
+    if (D.absent.length) { need(40); y -= 14; para('Not present', 15, true); para(D.absent.join(' · '), 10); }
+    // assemble
+    var enc = new TextEncoder(), parts = [], offs = [], len = 0, nObj = 0;
+    function addRaw(u8) { parts.push(u8); len += u8.length; }
+    function str(s) { var b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; }
+    function obj(n, body) { offs[n] = len; addRaw(str(n + ' 0 obj\n')); if (typeof body === 'string') addRaw(str(body)); else body.forEach(addRaw); addRaw(str('\nendobj\n')); }
+    addRaw(str('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'));
+    var fonts = 3, imgBase = 5, pageBase = imgBase + imgs.length, total = pageBase + pages.length * 2;
+    obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    imgs.forEach(function (im, i) { obj(imgBase + i, [str('<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>\nstream\n'), im.bytes, str('\nendstream')]); });
+    var kids = [];
+    pages.forEach(function (pg, i) {
+      var pn = pageBase + i * 2, cn = pn + 1, xo = (pg.imgs || []).map(function (nm) { return nm + ' ' + (imgBase + (+nm.slice(3)) - 1) + ' 0 R'; }).join(' ');
+      var footer = 'BT /F1 8 Tf ' + rgb(COL.mut, true) + ' ' + M + ' 24 Td (' + pdfEsc(D.customer + ' · ' + D.address + ' · Page ' + (i + 1) + ' of ' + pages.length) + ') Tj ET';
+      var content = str(pg.concat(footer).join('\n'));
+      obj(pn, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Contents ' + cn + ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>' + (xo ? ' /XObject << ' + xo + ' >>' : '') + ' >> >>');
+      obj(cn, [str('<< /Length ' + content.length + ' >>\nstream\n'), content, str('\nendstream')]);
+      kids.push(pn + ' 0 R');
+    });
+    obj(2, '<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + pages.length + ' >>');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    var xref = len, x = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+    for (var n = 1; n < total; n++) x += String(offs[n] || 0).padStart(10, '0') + ' 00000 n \n';
+    addRaw(str(x + 'trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF'));
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  function siSharePdf(D, btn) {
+    var blob; try { blob = siPdf(D); } catch (e) { return toast('Couldn\'t build the PDF.'); }
+    var name = ('Safety inspection - ' + D.customer).replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 60) + '.pdf';
+    var file = new File([blob], name, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Safety inspection' }).catch(function () {});
+    } else {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+    }
+  }
   function siReport() {
     siInit();
     var rows = [], details = [], absent = [], n = { good: 0, fair: 0, poor: 0 }, left = 0;
@@ -1406,9 +1514,10 @@ var RT_PRICES = {
     }
     if (absent.length) html += '<h2 style="margin:18px 0 4px">Not present</h2><p class="why">' + absent.map(esc).join(' · ') + '</p>';
     html += '</div><div class="card noprint">' + (left ? '<p class="msg" style="margin:0 0 10px">' + left + ' item' + (left === 1 ? ' is' : 's are') + ' not finished yet and won\'t show on the report.</p>' : '') +
-      '<button class="big" id="si_print">Print or save as PDF</button><button class="back" id="bk">← Areas</button></div>';
+      '<button class="big" id="si_print">Save or share PDF</button><p class="note" style="margin:0 0 8px">Save to Files, email, text or print it from the share menu.</p><button class="back" id="bk">← Areas</button></div>';
     show('quote', 'Inspection report', html);
-    document.getElementById('si_print').onclick = function () { window.print(); };
+    var D = { customer: SI.customer, address: SI.address, phone: SI.phone, email: SI.email, date: d, tech: SI.tech || cfg.name, n: n, rows: rows, details: details, absent: absent };
+    document.getElementById('si_print').onclick = function () { siSharePdf(D, this); };
     document.getElementById('bk').onclick = siFixtures;
   }
 
