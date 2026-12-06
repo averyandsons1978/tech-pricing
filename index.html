@@ -681,9 +681,9 @@ var RM_PRICES = {
   function ask(i) {
     if (i < 0) return results();
     if (PRE[Q[i].id] != null) { A[Q[i].id] = PRE[Q[i].id]; return ask(nextIdx(i + 1)); }
-    var q = Q[i], f = factsBefore(i), html = '<div class="card"><p class="muted" style="margin:0 0 6px">Question ' + (hist.length + 1) + '</p><h2 style="margin-bottom:14px">' + esc(q.text) + '</h2>';
+    var q = Q[i], f = factsBefore(i), html = '<div class="card">' + chatNote() + '<p class="muted" style="margin:0 0 6px">Question ' + (hist.length + 1) + '</p><h2 style="margin-bottom:14px">' + esc(q.text) + '</h2>';
     q.answers.forEach(function (a, k) { if (q.answerShowIf && q.answerShowIf[k] && !Engine.visible({ showIf: q.answerShowIf[k] }, f)) return; html += '<button class="opt' + (A[q.id] === a ? ' sel' : '') + '" data-k="' + k + '">' + esc(a) + '</button>'; });
-    html += '<button class="back" id="bk">← ' + (hist.length ? 'Back' : 'Cancel') + '</button></div>';
+    html += chatBar('service') + '<button class="back" id="bk">← ' + (hist.length ? 'Back' : 'Cancel') + '</button></div>';
     show('quote', 'New quote', html);
     app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () {
       var k = +b.dataset.k; A[q.id] = q.answers[k]; hist.push(i);
@@ -691,6 +691,7 @@ var RM_PRICES = {
       else ask(nextIdx(i + 1));
     }; });
     document.getElementById('bk').onclick = function () { if (hist.length) ask(hist.pop()); else if (TSC) tsResult(); else home(); };
+    chatBind('service');
   }
   function shownAnswers() { var o = {}; Q.forEach(function (q, i) { if (Engine.visible(q, factsBefore(i)) && A[q.id] != null) o[q.id] = A[q.id]; }); return o; }
   function priceHtml(c, disc) {
@@ -763,10 +764,11 @@ var RM_PRICES = {
   function rmP() { return (DATA && DATA.remodel) || RM_PRICES; }
   function quoteType() {
     show('quote', 'New quote', '<div class="card"><h2 style="margin-bottom:14px">What kind of job?</h2>' +
-      '<button class="opt" id="qt1">Service, repair, or replacement</button><button class="opt" id="qt2">Remodel</button>' +
+      '<button class="opt" id="qt1">Service, repair, or replacement</button><button class="opt" id="qt2">Remodel</button>' + chatBar('auto') +
       '<button class="back" id="bk">← Cancel</button></div>');
     document.getElementById('qt1').onclick = function () { startQuote(); };
     document.getElementById('qt2').onclick = function () { RM = { a: {}, order: [], demo: null, demoOrder: [] }; rmNext(); };
+    chatBind('auto');
     document.getElementById('bk').onclick = home;
   }
   function rmNext() {
@@ -777,8 +779,8 @@ var RM_PRICES = {
       q.opts.forEach(function (o, k) { html += '<div class="tick"><input type="checkbox" id="mf' + k + '"><label for="mf' + k + '" style="margin:0;font-weight:400">' + esc(o) + '</label></div>'; });
       html += '<button class="big" id="mok">Next</button>';
     } else q.opts.forEach(function (o, k) { html += '<button class="opt" data-k="' + k + '">' + esc(o) + '</button>'; });
-    html += '<button class="back" id="bk">← Back</button></div>';
-    show('quote', 'Remodel', html);
+    html += chatBar('remodel') + '<button class="back" id="bk">← Back</button></div>';
+    show('quote', 'Remodel', chatNote() + html);
     function done(v) { RM.a[q.id] = v; RM.order.push(q.id); rmNext(); }
     if (q.multi) document.getElementById('mok').onclick = function () {
       var v = q.opts.filter(function (o, k) { return document.getElementById('mf' + k).checked; });
@@ -787,6 +789,7 @@ var RM_PRICES = {
     };
     else app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () { done(q.opts[+b.dataset.k]); }; });
     document.getElementById('bk').onclick = rmBack;
+    chatBind('remodel');
   }
   function rmBack() { if (!RM.order.length) return quoteType(); delete RM.a[RM.order.pop()]; rmNext(); }
   function rmDemo() {
@@ -1549,6 +1552,7 @@ var RT_PRICES = {
     if (DATA && DATA.rtScan && !RT.scanned) html += '<input type="file" id="rtfile" accept="application/pdf,.pdf" style="display:none"><button class="big ghost" id="rtup">Upload inspection report (PDF)</button>';
     if (RT.scanned) html += '<p class="ok" style="font-size:14px">Found ' + Object.keys(RT.why).length + ' item' + (Object.keys(RT.why).length === 1 ? '' : 's') + ' in the report. Review the checks.</p>' +
       (RT.other.length ? '<p class="msg">Also in the report: ' + RT.other.map(esc).join('; ') + '</p>' : '');
+    html += chatNote() + chatBar('realtor');
     RTCore.CATS.forEach(function (cat, ci) {
       html += '<div class="tier" style="margin-top:14px">' + esc(cat) + '</div>';
       RTCore.ITEMS.forEach(function (it) {
@@ -1564,6 +1568,7 @@ var RT_PRICES = {
       RT.hist = []; rtNext();
     };
     document.getElementById('bk').onclick = home;
+    chatBind('realtor');
     var up = document.getElementById('rtup'), fi = document.getElementById('rtfile');
     if (up) { up.onclick = function () { fi.click(); }; fi.onchange = function () { if (fi.files[0]) rtUpload(fi.files[0]); }; }
   }
@@ -1650,6 +1655,53 @@ var RT_PRICES = {
       if (online()) { toast('Sending…'); flush(); } else toast('No signal. Saved. It sends automatically when you\'re back online.');
       home();
     };
+  }
+  // ----- chat bar: type the job, the server fills in the answers -----
+  var CHATNOTE = '';
+  function chatOn() { return !!(DATA && DATA.rtScan); }
+  function chatNote() { var n = CHATNOTE; CHATNOTE = ''; return n ? '<p class="ok" style="font-size:14px;margin:0 0 8px">' + esc(n) + '</p>' : ''; }
+  function chatBar(flow) {
+    if (!chatOn()) return '';
+    var ph = flow === 'realtor' ? 'Or type the items: "S-trap hall bath, T&P too short"' : flow === 'remodel' ? 'Or type it: "slab, move toilet 2 ft, 60in walk-in shower"' : 'Or type the job: "50 gal gas in garage, leaking"';
+    return '<div style="margin-top:14px"><textarea id="chat" rows="2" maxlength="1500" placeholder="' + esc(ph) + '"></textarea><button class="big ghost" id="chatgo">Fill in from text</button></div>';
+  }
+  function chatBind(flow) {
+    var go = document.getElementById('chatgo'); if (!go) return;
+    var ta = document.getElementById('chat');
+    go.onclick = function () {
+      var text = ta.value.trim();
+      if (text.length < 3) return toast('Type a few words about the job.');
+      if (!online()) return toast('Typing the job needs a connection. Tap the answers instead.');
+      go.disabled = true; go.textContent = 'Reading…';
+      var cur = flow === 'service' ? A : flow === 'remodel' && RM ? RM.a : {};
+      withTimeout(fetch(SCRIPT_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ mode: 'chat', pin: cfg.pin, flow: flow, text: text, answers: cur }) }).then(function (r) { return r.json(); }), 60000)
+        .then(function (res) { if (!res || !res.ok) throw new Error((res && res.error) || ''); chatApply(res); })
+        .catch(function (e) { go.disabled = false; go.textContent = 'Fill in from text'; toast((e && e.message && e.message !== 'timeout') ? e.message : 'Couldn\'t read that. Tap the answers instead.'); });
+    };
+  }
+  function chatApply(res) {
+    var n = res.filled || 0;
+    if (res.flow === 'realtor') {
+      if (!RT) RT = { sel: {}, a: {}, hist: [], why: {}, other: [], scanned: false };
+      RTCore.ITEMS.forEach(function (it) { var el = document.getElementById('rt_' + it.id); if (el && el.checked) RT.sel[it.id] = true; });
+      res.items.forEach(function (x) { RT.sel[x.id] = true; RT.why[x.id] = x.why; });
+      (res.other || []).forEach(function (o) { if (RT.other.indexOf(o) < 0) RT.other.push(o); });
+      CHATNOTE = n ? 'Checked ' + n + ' item' + (n === 1 ? '' : 's') + ' from the text. Review below.' : 'No items matched. Check them below.';
+      return rtPick();
+    }
+    if (res.flow === 'remodel') {
+      if (!RM) RM = { a: {}, order: [], demo: null, demoOrder: [] };
+      RM.a = res.answers || {}; RM.order = [];
+      RMCore.qs(RM.a).forEach(function (q) { if (RM.a[q.id] != null) RM.order.push(q.id); });
+      CHATNOTE = n ? 'Filled in ' + n + ' answer' + (n === 1 ? '' : 's') + ' from the text.' : 'No answers picked out. Tap through.';
+      return rmNext();
+    }
+    A = res.answers || {}; hist = []; PRE = {}; TSC = null;
+    var i = nextIdx(0);
+    while (i >= 0 && A[Q[i].id] != null) { hist.push(i); i = nextIdx(i + 1); }
+    CHATNOTE = n ? 'Filled in ' + n + ' answer' + (n === 1 ? '' : 's') + ' from the text.' : 'No answers picked out. Tap through.';
+    if (i < 0) { CHATNOTE = ''; return results(); }
+    ask(i);
   }
   // ----- troubleshooting guide -----
   // Each step: title, steps (instructions), tip, q (question), a: [[answer, next, flag?], ...]. "next" is another step or a result (R_...).

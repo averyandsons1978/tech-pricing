@@ -686,14 +686,14 @@ var RMCore = (function () {
   function showQuestion(i) {
     var q = cfg.questions[i], total = visibleCount(), n = history.length + 1;
     progress(n / (total + 2));
-    var html = '<p class="pe-sub" style="margin-bottom:6px">Question ' + n + '</p>' +
+    var html = chatNote() + '<p class="pe-sub" style="margin-bottom:6px">Question ' + n + '</p>' +
       '<p class="pe-q" style="margin-bottom:16px">' + esc(q.text) + '</p><div class="pe-opts">';
     var facts = factsBefore(i);
     q.answers.forEach(function (a, k) {
       if (q.answerShowIf && !Engine.visible({ showIf: q.answerShowIf[k] }, facts)) return;
       html += '<button class="pe-opt' + (answers[q.id] === a ? ' pe-sel' : '') + '" data-k="' + k + '">' + esc(a) + '</button>';
     });
-    body.innerHTML = html + '</div>' + '<button class="pe-back" id="pe-back">← Back</button>';
+    body.innerHTML = html + '</div>' + chatBar('service') + '<button class="pe-back" id="pe-back">← Back</button>';
     body.querySelectorAll('.pe-opt').forEach(function (b) {
       b.onclick = function () {
         var k = +b.dataset.k;
@@ -706,6 +706,7 @@ var RMCore = (function () {
     });
     var back = document.getElementById('pe-back');
     if (back) back.onclick = function () { if (history.length) showQuestion(history.pop()); else chooseType(); };
+    chatBind('service');
   }
 
   function pauseScreen(msg, go, i) {
@@ -894,10 +895,11 @@ var RMCore = (function () {
   function chooseType() {
     progress(0.02);
     body.innerHTML = '<p class="pe-q" style="margin-bottom:16px">What kind of job is this?</p><div class="pe-opts">' +
-      '<button class="pe-opt" id="pe-t1">Service, repair, or replacement</button><button class="pe-opt" id="pe-t2">Remodel</button><button class="pe-opt" id="pe-t3">Realtors: home inspection repairs</button></div>';
+      '<button class="pe-opt" id="pe-t1">Service, repair, or replacement</button><button class="pe-opt" id="pe-t2">Remodel</button><button class="pe-opt" id="pe-t3">Realtors: home inspection repairs</button></div>' + chatBar('auto');
     document.getElementById('pe-t1').onclick = function () { answers = {}; history = []; showQuestion(nextIndex(0)); };
     document.getElementById('pe-t2').onclick = function () { RM = { a: {}, order: [], demo: null, demoOrder: [] }; rmNext(); };
     document.getElementById('pe-t3').onclick = function () { rtStart(); };
+    chatBind('auto');
   }
   function rmNext() {
     scrollTop();
@@ -909,7 +911,7 @@ var RMCore = (function () {
       html += '<div class="pe-opts">' + q.opts.map(function (o, k) { return '<label class="pe-opt" style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="pe-mf' + k + '" style="width:20px;height:20px">' + esc(o) + '</label>'; }).join('') + '</div>' +
         '<p class="pe-err" id="pe-mferr"></p><button class="pe-btn" id="pe-mok">Next</button>';
     } else html += '<div class="pe-opts">' + q.opts.map(function (o, k) { return '<button class="pe-opt" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div>';
-    body.innerHTML = html + '<button class="pe-back" id="pe-back">← Back</button>';
+    body.innerHTML = chatNote() + html + chatBar('remodel') + '<button class="pe-back" id="pe-back">← Back</button>';
     function done(v) { RM.a[q.id] = v; RM.order.push(q.id); rmNext(); }
     if (q.multi) document.getElementById('pe-mok').onclick = function () {
       var v = q.opts.filter(function (o, k) { return document.getElementById('pe-mf' + k).checked; });
@@ -918,6 +920,7 @@ var RMCore = (function () {
     };
     else body.querySelectorAll('.pe-opt').forEach(function (b) { b.onclick = function () { done(q.opts[+b.dataset.k]); }; });
     document.getElementById('pe-back').onclick = rmBack;
+    chatBind('remodel');
   }
   function rmBack() { if (!RM.order.length) return chooseType(); delete RM.a[RM.order.pop()]; rmNext(); }
   function rmDemoAsk() {
@@ -1179,6 +1182,7 @@ var RTCore = (function () {
       '<input type="file" id="pe-rtfile" accept="application/pdf,.pdf" style="display:none"><button class="pe-btn" id="pe-rtup" style="margin-top:10px">Upload inspection report (PDF)</button><p class="pe-err" id="pe-rtuperr"></p></div>';
     if (RT.scanned) html += '<p class="pe-mailed" style="margin:10px 0">✓ We found ' + Object.keys(RT.why).length + ' plumbing item' + (Object.keys(RT.why).length === 1 ? '' : 's') + ' in the report and checked them below. Please review.</p>' +
       (RT.other.length ? '<div class="pe-cmsg" style="margin:0 0 8px"><b>Also in the report</b> (not priced, we\'ll review these with you):<ul style="margin:4px 0 0;padding-left:18px">' + RT.other.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul></div>' : '');
+    html = chatNote() + html + chatBar('realtor');
     RTCore.CATS.forEach(function (cat, ci) {
       html += '<p class="pe-sub" style="margin:16px 0 6px;font-weight:700;color:#1d2733">' + esc(cat) + '</p><div class="pe-opts">';
       RTCore.ITEMS.forEach(function (it) {
@@ -1194,6 +1198,7 @@ var RTCore = (function () {
       RT.hist = []; rtNext();
     };
     document.getElementById('pe-back').onclick = function () { RT = null; chooseType(); };
+    chatBind('realtor');
     var up = document.getElementById('pe-rtup'), fi = document.getElementById('pe-rtfile');
     if (up) { up.onclick = function () { fi.click(); }; fi.onchange = function () { if (fi.files[0]) rtUpload(fi.files[0]); }; }
   }
@@ -1283,6 +1288,59 @@ var RTCore = (function () {
       (phone ? '<a class="pe-btn' + (res.bookingUrl ? ' pe-ghost' : '') + '" href="' + esc(tel(phone)) + '">Call ' + esc(phone) + '</a>' : '') +
       '<button class="pe-btn pe-ghost" id="pe-again">Start over</button>';
     document.getElementById('pe-again').onclick = function () { RT = null; chooseType(); };
+  }
+  // ---------- Chat bar: describe the job in words, we fill in the answers ----------
+  var CHATNOTE = '';
+  function chatOn() { return !!(cfg && cfg.rtScan); }
+  function chatNote() { var n = CHATNOTE; CHATNOTE = ''; return n ? '<p class="pe-mailed" style="margin:0 0 10px">✓ ' + esc(n) + '</p>' : ''; }
+  function chatBar(flow) {
+    if (!chatOn()) return '';
+    var ph = flow === 'realtor' ? 'Or type the items, e.g. "S-trap in hall bath, T&P pipe too short, no expansion tank"' :
+      flow === 'remodel' ? 'Or describe the remodel, e.g. "Slab house, moving the toilet 2 ft, new 60 inch walk-in shower"' :
+      'Or describe the job, e.g. "50 gallon gas water heater in the garage, leaking"';
+    return '<div style="margin-top:16px;border-top:1px solid #eef1f5;padding-top:14px"><textarea id="pe-chat" rows="2" maxlength="1500" placeholder="' + esc(ph) + '" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #d5dbe3;border-radius:10px;font:inherit;font-size:15px;resize:vertical"></textarea>' +
+      '<button class="pe-btn pe-ghost" id="pe-chatgo" style="margin-top:8px">Fill in from my description</button><p class="pe-err" id="pe-chaterr"></p></div>';
+  }
+  function chatBind(flow) {
+    var go = document.getElementById('pe-chatgo'); if (!go) return;
+    var ta = document.getElementById('pe-chat');
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go.click(); } });
+    go.onclick = function () {
+      var text = ta.value.trim(), err = document.getElementById('pe-chaterr');
+      if (text.length < 3) { err.textContent = 'Type a few words about the job.'; return; }
+      go.disabled = true; go.textContent = 'Reading your description…'; err.textContent = '';
+      var cur = flow === 'service' ? answers : flow === 'remodel' && RM ? RM.a : {};
+      var to = new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, 60000); });
+      var req = fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ mode: 'chat', flow: flow, text: text, answers: cur }) }).then(function (r) { return r.json(); });
+      Promise.race([req, to]).then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || '');
+        chatApply(res);
+      }).catch(function (e) { go.disabled = false; go.textContent = 'Fill in from my description'; err.textContent = (e && e.message && e.message !== 'timeout') ? e.message : 'We couldn\'t read that. Please tap the answers instead.'; });
+    };
+  }
+  function chatApply(res) {
+    var n = res.filled || 0;
+    if (res.flow === 'realtor') {
+      if (!RT) RT = { sel: {}, a: {}, hist: [], why: {}, other: [], scanned: false };
+      RTCore.ITEMS.forEach(function (it) { var el = document.getElementById('pe-rt_' + it.id); if (el && el.checked) RT.sel[it.id] = true; });
+      res.items.forEach(function (x) { RT.sel[x.id] = true; RT.why[x.id] = x.why; });
+      (res.other || []).forEach(function (o) { if (RT.other.indexOf(o) < 0) RT.other.push(o); });
+      CHATNOTE = n ? 'Checked ' + n + ' item' + (n === 1 ? '' : 's') + ' from your description. Please review.' : 'We couldn\'t match that to an item. Please check the items below.';
+      return rtPick();
+    }
+    if (res.flow === 'remodel') {
+      if (!RM) RM = { a: {}, order: [], demo: null, demoOrder: [] };
+      RM.a = res.answers || {}; RM.order = [];
+      RMCore.qs(RM.a).forEach(function (q) { if (RM.a[q.id] != null) RM.order.push(q.id); });
+      CHATNOTE = n ? 'Filled in ' + n + ' answer' + (n === 1 ? '' : 's') + ' from your description.' : 'We couldn\'t pick out any answers. Please tap through.';
+      return rmNext();
+    }
+    answers = res.answers || {}; history = [];
+    var i = nextIndex(0);
+    while (i >= 0 && answers[cfg.questions[i].id] != null) { history.push(i); i = nextIndex(i + 1); }
+    CHATNOTE = n ? 'Filled in ' + n + ' answer' + (n === 1 ? '' : 's') + ' from your description.' : 'We couldn\'t pick out any answers. Please tap through.';
+    if (i < 0) { CHATNOTE = ''; return contactForm(); }
+    showQuestion(i);
   }
   // ---------- Start ----------
   function start() {
