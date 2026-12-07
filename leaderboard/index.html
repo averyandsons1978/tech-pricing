@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1565c0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="A&amp;S Leaderboard">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="icon" href="../icon-192.png">
+<title>Avery &amp; Sons Sales Leaderboard</title>
+<style>
+  :root { --a: #1565c0; --ink: #1d2733; --mut: #5b6878; --line: #dbe2ea; --bg: #eef2f7; --bad: #c62828; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--a); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; }
+  header button { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 8px; padding: 7px 11px; font: inherit; font-size: 14px; }
+  main { max-width: 760px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--mut); font-size: 14px; margin: 0 0 16px; }
+  .big { display: block; width: 100%; padding: 16px; border: 0; border-radius: 12px; background: var(--a); color: #fff; font: inherit; font-size: 17px; font-weight: 700; margin-top: 14px; }
+  .big:disabled { opacity: .55; }
+  label { display: block; font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
+  input { width: 100%; padding: 12px; border: 1.5px solid var(--line); border-radius: 9px; font: inherit; font-size: 16px; }
+  .seg { display: flex; background: #e3e9f1; border-radius: 10px; padding: 3px; margin-bottom: 14px; }
+  .seg button { flex: 1; border: 0; background: none; padding: 10px; border-radius: 8px; font: inherit; font-weight: 700; color: var(--mut); }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .bar { margin: 0 0 14px; } .bar .t { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; margin-bottom: 5px; } .bar .t b { font-weight: 700; }
+  .bar .track { background: #e3e9f1; border-radius: 6px; height: 24px; overflow: hidden; } .bar .fill { height: 100%; background: #90b4e3; border-radius: 6px; }
+  .bar.me .fill { background: var(--a); } .bar.lead .t b::before { content: "🏆 "; }
+  .muted { color: var(--mut); font-size: 13px; } .bad { color: var(--bad); }
+  @media (min-width: 1100px) { main { max-width: 1000px; } h2 { font-size: 26px; } .bar .t { font-size: 20px; } .bar .track { height: 32px; } }
+</style>
+</head>
+<body>
+<header><h1>A&amp;S Sales Leaderboard</h1><button id="rf" hidden>Refresh</button></header>
+<main id="app"></main>
+<script>
+(function () {
+  var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzuaM8mLOrnxvB23WZLzaIbfGSYZC4RbE_mKJDJNbEeNVF_6Fr0VabIEN2TW5Ss3noL/exec';
+  var app = document.getElementById('app'), rf = document.getElementById('rf');
+  function load(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function money(n) { return '$' + Math.round(Number(n)).toLocaleString('en-US'); }
+
+  // A phone already set up in the tech app reuses its PIN and name; any other device asks for the PIN once.
+  var techCfg = load('as_tech_cfg'), techData = load('as_tech_data');
+  var pin = (techCfg && techCfg.pin) || load('as_lb_pin');
+  var myName = techCfg && techCfg.name ? techCfg.name.toLowerCase() : '';
+  var lb = load('as_lb_cache') || (techData && techData.leaderboard) || null;
+  var period = 'week', loading = false;
+
+  function askPin(msg) {
+    rf.hidden = true;
+    app.innerHTML = '<div class="card"><h2>Sales leaderboard</h2><p class="sub">Enter the tech PIN from the office. This device will remember it.</p>' +
+      (msg ? '<p class="bad">' + esc(msg) + '</p>' : '') +
+      '<label>Tech PIN</label><input id="pin" inputmode="numeric" autocomplete="off"><button class="big" id="go">Show leaderboard</button></div>';
+    var input = document.getElementById('pin');
+    document.getElementById('go').onclick = function () {
+      var p = input.value.trim(); if (!p) return;
+      this.disabled = true; this.textContent = 'Loading…';
+      fetchBoard(p).then(function (ok) { if (ok) { pin = p; save('as_lb_pin', p); render(); } else askPin('That PIN didn\'t work, or the connection dropped. Try again.'); });
+    };
+    input.onkeydown = function (e) { if (e.key === 'Enter') document.getElementById('go').click(); };
+  }
+
+  function fetchBoard(p) {
+    loading = true;
+    return fetch(SCRIPT_URL + '?mode=tech&pin=' + encodeURIComponent(p), { credentials: 'omit' }).then(function (r) { return r.json(); })
+      .then(function (j) {
+        loading = false;
+        if (!j.ok) return false;
+        lb = j.leaderboard; save('as_lb_cache', lb); return true;
+      }).catch(function () { loading = false; return null; });
+  }
+
+  function refresh() {
+    if (!pin || loading) return;
+    rf.textContent = 'Updating…';
+    fetchBoard(pin).then(function (ok) {
+      rf.textContent = 'Refresh';
+      if (ok === false) { if (!(techCfg && techCfg.pin)) { try { localStorage.removeItem('as_lb_pin'); } catch (e) {} } pin = null; return askPin('The PIN has changed. Enter the new one.'); }
+      render();
+    });
+  }
+
+  function render() {
+    rf.hidden = false;
+    if (!lb || !lb.ok) { app.innerHTML = '<div class="card"><h2>Leaderboard</h2><p>Not available yet' + (lb && lb.error ? ': ' + esc(lb.error) : '') + '. Tap Refresh when you have signal.</p></div>'; return; }
+    var P = lb[period] || { rows: [] }, rows = P.rows || [], max = Math.max.apply(null, rows.map(function (r) { return r.revenue; }).concat([1]));
+    var label = { week: 'This week (Wed–Tue)', month: 'This month', year: 'This year' }[period];
+    app.innerHTML = '<div class="seg">' + ['week', 'month', 'year'].map(function (p) { return '<button data-p="' + p + '" class="' + (p === period ? 'on' : '') + '">' + p[0].toUpperCase() + p.slice(1) + '</button>'; }).join('') + '</div>' +
+      '<div class="card"><h2>' + label + '</h2><p class="sub">Revenue since ' + esc(P.start) + ' · updated ' + esc(lb.asOf) + '</p>' +
+      (rows.length ? rows.map(function (r, i) {
+        var me = myName && r.tech.toLowerCase() === myName;
+        return '<div class="bar' + (me ? ' me' : '') + (i === 0 && r.revenue > 0 ? ' lead' : '') + '"><div class="t"><b>' + esc(r.tech) + (me ? ' (you)' : '') + '</b><span>' + money(r.revenue) + ' · ' + r.jobs + ' job' + (r.jobs === 1 ? '' : 's') + '</span></div>' +
+          '<div class="track"><div class="fill" style="width:' + Math.max(2, Math.round(r.revenue / max * 100)) + '%"></div></div></div>';
+      }).join('') : '<p>No jobs logged yet for this period.</p>') + '</div>' +
+      '<p class="muted" style="text-align:center">Updates on its own every 10 minutes.</p>';
+    app.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { period = b.dataset.p; render(); }; });
+  }
+
+  rf.onclick = refresh;
+  if (!pin) askPin(); else { render(); refresh(); }
+  setInterval(refresh, 10 * 60 * 1000);
+  window.addEventListener('online', refresh);
+})();
+</script>
+</body>
+</html>
