@@ -655,11 +655,9 @@ var RM_PRICES = {
 
   function ago(iso) { if (!iso) return 'never'; var d = new Date(iso); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' at ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
   function home() {
-    var out = load(K.out, []), lb = DATA && DATA.leaderboard, me = null;
-    if (lb && lb.ok && lb.week) lb.week.rows.forEach(function (r, i) { if (r.tech.toLowerCase() === cfg.name.toLowerCase()) me = { rank: i + 1, rev: r.revenue }; });
-    show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">' +
-      (me ? 'You\'re #' + me.rank + ' this week with ' + money(me.rev) + '.' : 'Ready to price a job.') + '</p>' +
-      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="lb">Leaderboard</button>' +
+    var out = load(K.out, []);
+    show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">Ready to price a job.</p>' +
+      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button>' +
       (out.length ? '<button class="big ghost" id="ob">Waiting to send (' + out.length + ')</button>' : '') + '</div>' +
       '<div class="card"><div class="muted">Prices saved ' + esc(ago(DATA && DATA.updated)) + '</div><div style="height:10px"></div>' +
       '<div class="row"><button class="big ghost" id="up" style="margin:0">Update prices</button><button class="big ghost" id="st" style="margin:0">Settings</button></div></div>');
@@ -667,7 +665,6 @@ var RM_PRICES = {
     document.getElementById('ts').onclick = function () { tsStart(); };
     document.getElementById('rtb').onclick = function () { rtStart(); };
     document.getElementById('sib').onclick = function () { siStart(); };
-    document.getElementById('lb').onclick = function () { board(); };
     document.getElementById('up').onclick = function () { if (!online()) return toast('No connection right now.'); toast('Updating…'); refresh(false); };
     document.getElementById('st').onclick = function () { setup(); };
     var ob = document.getElementById('ob'); if (ob) ob.onclick = outbox;
