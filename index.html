@@ -657,17 +657,149 @@ var RM_PRICES = {
   function home() {
     var out = load(K.out, []);
     show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">Ready to price a job.</p>' +
-      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button>' +
+      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="dv">My skills</button>' +
       (out.length ? '<button class="big ghost" id="ob">Waiting to send (' + out.length + ')</button>' : '') + '</div>' +
       '<div class="card"><div class="muted">Prices saved ' + esc(ago(DATA && DATA.updated)) + '</div><div style="height:10px"></div>' +
       '<div class="row"><button class="big ghost" id="up" style="margin:0">Update prices</button><button class="big ghost" id="st" style="margin:0">Settings</button></div></div>');
     document.getElementById('nq').onclick = function () { quoteType(); };
     document.getElementById('ts').onclick = function () { tsStart(); };
+    document.getElementById('dv').onclick = function () { devStart(); };
     document.getElementById('rtb').onclick = function () { rtStart(); };
     document.getElementById('sib').onclick = function () { siStart(); };
     document.getElementById('up').onclick = function () { if (!online()) return toast('No connection right now.'); toast('Updating…'); refresh(false); };
     document.getElementById('st').onclick = function () { setup(); };
     var ob = document.getElementById('ob'); if (ob) ob.onclick = outbox;
+  }
+
+  // ----- Tech development: skills, quizzes, sign-offs -----
+  var DEV = null, DQ = null, DSTAGE = { quiz: 'Take the quiz', jobs: 'Supervised jobs', solo: 'Senior sign-off', owner: 'Owner sign-off', done: 'Signed off' };
+  function devCall(body) {
+    body.mode = 'dev'; body.pin = cfg.pin; body.tech = cfg.name;
+    return withTimeout(fetch(SCRIPT_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }), 45000);
+  }
+  function devStart(msg) {
+    if (!online()) return toast('Skills need a connection.');
+    show('dev', 'My skills', '<div class="card"><p class="muted">Loading your skills…</p></div>');
+    withTimeout(fetch(SCRIPT_URL + '?mode=dev&pin=' + encodeURIComponent(cfg.pin) + '&tech=' + encodeURIComponent(cfg.name), { credentials: 'omit' }).then(function (r) { return r.json(); }), 40000)
+      .then(function (j) { if (!j.ok) { toast(j.error || 'Could not load skills.'); return home(); } DEV = j; devHome(msg); })
+      .catch(function () { toast('No connection.'); home(); });
+  }
+  function devHome(msg) {
+    var p = DEV.progress, lv = DEV.level, cats = {}, html = '';
+    if (msg) html += '<div class="card"><p class="ok" style="margin:0;font-weight:700">' + esc(msg) + '</p></div>';
+    html += '<div class="card"><h2>' + esc(lv.current ? lv.current.name : 'Getting started') + '</h2><p class="sub">' + p.points + ' points · ' + p.done + ' of ' + DEV.skills.length + ' skills signed off' +
+      (lv.current && lv.current.pay ? ' · Pay: ' + esc(lv.current.pay) : '') + '</p>';
+    if (lv.next) {
+      var base = lv.current ? lv.current.need : 0, pct = Math.max(0, Math.min(100, Math.round(100 * (p.points - base) / Math.max(1, lv.next.need - base))));
+      html += '<div class="bar me"><div class="t"><span>Next: ' + esc(lv.next.name) + (lv.next.pay ? ' (' + esc(lv.next.pay) + ')' : '') + '</span><b>' + (lv.next.need - p.points) + ' pts to go</b></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div></div>';
+    }
+    html += '<ul class="steps" style="font-size:13px;color:var(--mut)"><li>Pass the quiz (80%, must-pass questions right)</li><li>Senior logs your supervised jobs</li><li>Senior signs off solo work (owner too on some skills)</li></ul>' +
+      '<button class="big ghost" id="dvTeam" style="margin:0">Team</button></div>';
+    DEV.skills.forEach(function (s) { (cats[s.cat] = cats[s.cat] || []).push(s); });
+    Object.keys(cats).forEach(function (c) {
+      html += '<div class="card"><div class="tier">' + esc(c) + '</div>';
+      cats[c].forEach(function (s) {
+        var sp = p.skills[s.id] || { stage: 'quiz', jobs: [] }, st = sp.stage;
+        var tag = st === 'done' ? '<span class="ok">✓ Signed off</span>' : st === 'jobs' ? sp.jobs.length + ' of ' + s.jobs + ' jobs' : st === 'quiz' && sp.locked ? 'Retake ' + devWhen(sp.locked) : DSTAGE[st];
+        html += '<button class="opt" data-id="' + esc(s.id) + '"><b>' + esc(s.name) + '</b><br><span class="muted">' + s.points + ' pts · ' + tag + (s.owner ? ' · Owner sign-off' : '') + '</span></button>';
+      });
+      html += '</div>';
+    });
+    html += '<button class="back" id="bk">← Home</button>';
+    show('dev', 'My skills', html);
+    app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () { devSkill(b.dataset.id); }; });
+    document.getElementById('dvTeam').onclick = devTeam;
+    document.getElementById('bk').onclick = home;
+  }
+  function devWhen(iso) { var d = new Date(iso); return d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+  function devFind(id) { var r = null; DEV.skills.forEach(function (s) { if (s.id === id) r = s; }); return r; }
+  function devSkill(id) {
+    var s = devFind(id), sp = DEV.progress.skills[id] || { stage: 'quiz', jobs: [] }, st = sp.stage;
+    var html = '<div class="card"><div class="tier">' + esc(s.cat) + ' · ' + s.points + ' pts</div><h2>' + esc(s.name) + '</h2>' + (s.notes ? '<p class="sub">' + esc(s.notes) + '</p>' : '<div style="height:8px"></div>');
+    function step(done, cur, txt) { return '<li class="' + (done ? 'ok' : '') + '" style="' + (cur ? 'font-weight:700' : '') + '">' + (done ? '✓ ' : '') + txt + '</li>'; }
+    var order = ['quiz', 'jobs', 'solo', 'owner', 'done'], at = order.indexOf(st);
+    html += '<ol class="steps">' + step(at > 0, st === 'quiz', 'Quiz' + (sp.best ? ' (best ' + sp.best + '%)' : '') + ' — ' + s.qcount + ' questions') +
+      step(at > 1, st === 'jobs', 'Supervised jobs: ' + Math.min(sp.jobs.length, s.jobs) + ' of ' + s.jobs) +
+      step(at > 2, st === 'solo', 'Senior sign-off' + (sp.solo ? ' — ' + esc(sp.solo.by) : '')) +
+      (s.owner ? step(at > 3, st === 'owner', 'Owner sign-off' + (sp.owner ? ' — ' + esc(sp.owner.by) : '')) : '') + '</ol>';
+    if (sp.jobs.length) html += '<details><summary>Logged jobs</summary><ul>' + sp.jobs.map(function (j) { return '<li>' + esc(j.by) + (j.at ? ', ' + esc(new Date(j.at).toLocaleDateString('en-US')) : '') + (j.note ? ' — ' + esc(j.note) : '') + '</li>'; }).join('') + '</ul></details><div style="height:10px"></div>';
+    if (st === 'quiz') html += sp.locked ? '<p class="bad">Retake after ' + esc(devWhen(sp.locked)) + '.</p>' : '<button class="big" id="dvGo">Start quiz</button>';
+    else if (st === 'jobs') html += '<button class="big" id="dvGo">Senior: log a supervised job</button>';
+    else if (st === 'solo') html += '<button class="big" id="dvGo">Senior: sign off solo work</button>';
+    else if (st === 'owner') html += '<button class="big" id="dvGo">Owner: sign off</button>';
+    else html += '<p class="ok" style="font-weight:700">Signed off — you can do this job solo.</p>';
+    html += '<button class="back" id="bk">← My skills</button></div>';
+    show('dev', 'My skills', html);
+    var go = document.getElementById('dvGo');
+    if (go) go.onclick = function () { if (st === 'quiz') devQuiz(id); else devSign(id, st === 'jobs' ? 'job' : st); };
+    document.getElementById('bk').onclick = function () { devHome(); };
+  }
+  function devQuiz(id) {
+    if (!online()) return toast('The quiz needs a connection.');
+    show('dev', 'Quiz', '<div class="card"><p class="muted">Loading quiz…</p></div>');
+    devCall({ action: 'quiz', skill: id }).then(function (j) {
+      if (!j.ok) { toast(j.error); return devSkill(id); }
+      DQ = { id: id, qs: j.questions, i: 0, ans: {} }; devAsk();
+    }).catch(function () { toast('No connection.'); devSkill(id); });
+  }
+  function devAsk() {
+    var q = DQ.qs[DQ.i], s = devFind(DQ.id);
+    var html = '<div class="card"><p class="muted" style="margin:0 0 6px">' + esc(s.name) + ' · Question ' + (DQ.i + 1) + ' of ' + DQ.qs.length + (q.must ? ' · <b class="bad">Must get right</b>' : '') + '</p><h2 style="margin-bottom:14px">' + esc(q.q) + '</h2>';
+    q.choices.forEach(function (c, k) { html += '<button class="opt' + (DQ.ans[q.qid] === c ? ' sel' : '') + '" data-k="' + k + '">' + esc(c) + '</button>'; });
+    html += '<button class="back" id="bk">← ' + (DQ.i ? 'Back' : 'Quit quiz') + '</button></div>';
+    show('dev', 'Quiz', html);
+    app.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () {
+      DQ.ans[q.qid] = q.choices[+b.dataset.k];
+      if (DQ.i < DQ.qs.length - 1) { DQ.i++; devAsk(); } else devSubmit();
+    }; });
+    document.getElementById('bk').onclick = function () { if (DQ.i) { DQ.i--; devAsk(); } else devSkill(DQ.id); };
+  }
+  function devSubmit() {
+    show('dev', 'Quiz', '<div class="card"><p class="muted">Grading…</p></div>');
+    devCall({ action: 'grade', skill: DQ.id, answers: DQ.ans }).then(function (j) {
+      if (!j.ok) { toast(j.error); return devStart(); }
+      var html = '<div class="card"><h2 class="' + (j.pass ? 'ok' : 'bad') + '">' + (j.pass ? 'Passed' : 'Not yet') + ' — ' + j.pct + '%</h2><p class="sub">' +
+        (j.pass ? 'Next: a senior logs your supervised jobs.' : (j.mustMiss ? 'You missed a must-pass question. ' : 'You need ' + j.need + '%. ') + 'Retake after ' + esc(devWhen(j.retake)) + '.') + '</p>';
+      if (j.missed.length) html += '<div class="tier">Review</div>' + j.missed.map(function (m) { return '<p style="margin:8px 0 0"><b>' + esc(m.q) + '</b>' + (m.must ? ' <span class="bad">(must-pass)</span>' : '') + '<br><span class="ok">' + esc(m.right) + '</span></p>'; }).join('');
+      html += '<div style="height:14px"></div><button class="big" id="dvOk" style="margin:0">Back to my skills</button></div>';
+      show('dev', 'Quiz', html);
+      document.getElementById('dvOk').onclick = function () { devStart(); };
+    }).catch(function () { toast('No connection — answers not saved. Try again.'); devAsk(); });
+  }
+  function devSign(id, kind) {
+    var s = devFind(id), list = DEV.approvers.filter(function (a) { return a.name.toLowerCase() !== cfg.name.toLowerCase() && (kind !== 'owner' || /owner/i.test(a.role)); });
+    var title = kind === 'job' ? 'Log a supervised job' : kind === 'solo' ? 'Senior solo sign-off' : 'Owner sign-off';
+    var html = '<div class="card"><h2>' + title + '</h2><p class="sub">' + esc(cfg.name) + ' · ' + esc(s.name) + '</p>';
+    if (!list.length) html += '<p class="bad">No ' + (kind === 'owner' ? 'owner' : 'senior tech') + ' with an approver PIN is set up yet. Add one on the Techs tab in the price sheet (Role: Senior or Owner, plus an Approver PIN).</p>';
+    else html += '<label>Approved by</label><select id="dvAp">' + list.map(function (a) { return '<option>' + esc(a.name) + '</option>'; }).join('') + '</select>' +
+      '<label>Approver PIN</label><input id="dvPin" type="password" inputmode="numeric" autocomplete="off">' +
+      '<label>' + (kind === 'job' ? 'Job (customer or address)' : 'Note (optional)') + '</label><input id="dvNote" maxlength="200">' +
+      '<p class="muted">' + (kind === 'job' ? 'Approver confirms the job was done right, start to finish.' : 'Approver confirms this tech can do this job alone.') + '</p>' +
+      '<button class="big" id="dvSend">Sign off</button>';
+    html += '<button class="back" id="bk">← Back</button></div>';
+    show('dev', 'Sign-off', html);
+    document.getElementById('bk').onclick = function () { devSkill(id); };
+    var b = document.getElementById('dvSend'); if (!b) return;
+    b.onclick = function () {
+      var pin = document.getElementById('dvPin').value.trim(), note = document.getElementById('dvNote').value.trim();
+      if (!pin) return toast('Approver PIN needed.');
+      if (kind === 'job' && !note) return toast('Enter the job.');
+      if (!online()) return toast('Sign-offs need a connection.');
+      b.disabled = true; b.textContent = 'Saving…';
+      devCall({ action: 'sign', skill: id, kind: kind, approver: document.getElementById('dvAp').value, approverPin: pin, note: note }).then(function (j) {
+        if (!j.ok) { b.disabled = false; b.textContent = 'Sign off'; return toast(j.error); }
+        devStart(kind === 'job' ? 'Supervised job logged.' : 'Signed off: ' + s.name);
+      }).catch(function () { b.disabled = false; b.textContent = 'Sign off'; toast('No connection. Try again.'); });
+    };
+  }
+  function devTeam() {
+    var html = '<div class="card"><h2>Team</h2><p class="sub">Points from signed-off skills</p>', top = Math.max.apply(null, DEV.team.map(function (t) { return t.points; }).concat([1]));
+    DEV.team.forEach(function (t) {
+      html += '<div class="bar' + (t.name.toLowerCase() === cfg.name.toLowerCase() ? ' me' : '') + '"><div class="t"><span>' + esc(t.name) + ' <span class="muted">' + esc(/senior|owner/i.test(t.role) ? t.role : (t.level || t.role)) + '</span></span><b>' + t.points + ' pts</b></div><div class="track"><div class="fill" style="width:' + Math.round(100 * t.points / top) + '%"></div></div></div>';
+    });
+    html += '<button class="back" id="bk">← My skills</button></div>';
+    show('dev', 'Team', html);
+    document.getElementById('bk').onclick = function () { devHome(); };
   }
 
   // ----- quote flow -----
