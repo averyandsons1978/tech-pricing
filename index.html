@@ -657,13 +657,14 @@ var RM_PRICES = {
   function home() {
     var out = load(K.out, []);
     show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">Ready to price a job.</p>' +
-      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="dv">My skills</button>' +
+      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="dv">My skills</button><button class="big ghost" id="pt">Parts</button>' +
       (out.length ? '<button class="big ghost" id="ob">Waiting to send (' + out.length + ')</button>' : '') + '</div>' +
       '<div class="card"><div class="muted">Prices saved ' + esc(ago(DATA && DATA.updated)) + '</div><div style="height:10px"></div>' +
       '<div class="row"><button class="big ghost" id="up" style="margin:0">Update prices</button><button class="big ghost" id="st" style="margin:0">Settings</button></div></div>');
     document.getElementById('nq').onclick = function () { quoteType(); };
     document.getElementById('ts').onclick = function () { tsStart(); };
     document.getElementById('dv').onclick = function () { devStart(); };
+    document.getElementById('pt').onclick = function () { partsHome(); };
     document.getElementById('rtb').onclick = function () { rtStart(); };
     document.getElementById('sib').onclick = function () { siStart(); };
     document.getElementById('up').onclick = function () { if (!online()) return toast('No connection right now.'); toast('Updating…'); refresh(false); };
@@ -802,6 +803,115 @@ var RM_PRICES = {
     document.getElementById('bk').onclick = function () { devHome(); };
   }
 
+  // ----- Parts to order: techs request parts; office works the list on /parts/ -----
+  var PK = 'as_tech_parts_out', PMINE = 'as_tech_parts_mine', PDRAFT = null;
+  function partsCall(body) {
+    body.mode = 'parts'; body.pin = cfg.pin; body.tech = cfg.name;
+    return withTimeout(fetch(SCRIPT_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }), 60000);
+  }
+  var partsFlushing = false;
+  function partsFlush() {
+    var q = load(PK, []); if (partsFlushing || !q.length || !online() || !cfg) return Promise.resolve();
+    partsFlushing = true;
+    return q.reduce(function (p, it) {
+      return p.then(function () {
+        return partsCall(Object.assign({ action: 'add' }, it)).then(function (j) {
+          var list = load(PK, []);
+          if (j.ok) { save(PK, list.filter(function (x) { return x.id !== it.id; })); toast('Part request sent: ' + it.part); }
+          else { list.forEach(function (x) { if (x.id === it.id) x.error = j.error || 'Not sent'; }); save(PK, list); }
+        }).catch(function () {});
+      });
+    }, Promise.resolve()).then(function () { partsFlushing = false; if (view === 'parts') partsHome(); });
+  }
+  window.addEventListener('online', function () { partsFlush(); });
+  setTimeout(partsFlush, 1500);
+  function partsAsk(job) {
+    show('parts', 'Parts', '<div class="card"><h2>Quote saved</h2><p class="sub">Need to order a part for this job?</p>' +
+      '<button class="big" id="pY">Yes, request a part</button><button class="big ghost" id="pN">No, done</button></div>');
+    document.getElementById('pY').onclick = function () { partsForm({ job: job }); };
+    document.getElementById('pN').onclick = home;
+  }
+  var PST = { Needed: 'Waiting to be ordered', Ordered: 'Ordered', Arrived: 'Arrived — ready to install', Installed: 'Installed', Cancelled: 'Cancelled' };
+  function partsHome() {
+    var q = load(PK, []), mine = load(PMINE, []);
+    var html = '<div class="card"><h2>Parts</h2><p class="sub">Request a part and the office gets reminded every morning until it\'s handled.</p><button class="big" id="pNew" style="margin:0">Request a part</button></div>';
+    if (q.length) html += '<div class="card"><div class="tier">Waiting for signal (' + q.length + ')</div>' + q.map(function (x) { return '<p style="margin:8px 0 0"><b>' + esc(x.part) + '</b> — ' + esc(x.job || '') + (x.error ? '<br><span class="bad">' + esc(x.error) + '</span>' : '') + '</p>'; }).join('') + '</div>';
+    html += '<div class="card" id="pList"><div class="tier">My requests</div>' + partsListHtml(mine) + '</div><button class="back" id="bk">← Home</button>';
+    show('parts', 'Parts', html);
+    partsBindList();
+    document.getElementById('pNew').onclick = function () { partsForm({}); };
+    document.getElementById('bk').onclick = home;
+    if (online()) partsCall({ action: 'mine' }).then(function (j) {
+      if (!j.ok || view !== 'parts') return; save(PMINE, j.parts);
+      var el = document.getElementById('pList'); if (el) { el.innerHTML = '<div class="tier">My requests</div>' + partsListHtml(j.parts); partsBindList(); }
+    }).catch(function () {});
+  }
+  function partsListHtml(L) {
+    if (!L.length) return '<p class="muted">None yet.</p>';
+    return L.map(function (p) {
+      var open = /^(Needed|Ordered|Arrived)$/.test(p.status), col = p.status === 'Arrived' ? 'ok' : p.status === 'Needed' ? 'bad' : '';
+      return '<div style="border-top:1px solid var(--line);padding:10px 0"><b>' + esc(p.part) + '</b>' + (p.qty && p.qty !== '1' ? ' ×' + esc(p.qty) : '') +
+        '<br><span class="muted">' + esc(p.job || '') + ' · ' + esc(new Date(p.requested).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span>' +
+        '<br><span class="' + col + '" style="font-weight:700">' + esc(PST[p.status] || p.status) + '</span>' +
+        (p.status === 'Ordered' && p.eta ? ' <span class="muted">· ETA ' + esc(new Date(p.eta).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span>' : '') +
+        (p.officeNote ? '<br><span class="muted">Office: ' + esc(p.officeNote) + '</span>' : '') +
+        (open ? '<div class="row" style="margin-top:8px">' + (p.status === 'Arrived' ? '<button class="big" style="margin:0;padding:10px;font-size:15px" data-inst="' + esc(p.id) + '">Mark installed</button>' : '') +
+          '<button class="big ghost" style="margin:0;padding:10px;font-size:15px" data-can="' + esc(p.id) + '">Not needed</button></div>' : '') + '</div>';
+    }).join('');
+  }
+  function partsBindList() {
+    function act(id, action, msg) {
+      if (!online()) return toast('Needs a connection.');
+      partsCall({ action: action, id: id }).then(function (j) { if (!j.ok) return toast(j.error); toast(msg); partsHome(); }).catch(function () { toast('No connection.'); });
+    }
+    app.querySelectorAll('[data-inst]').forEach(function (b) { b.onclick = function () { act(b.dataset.inst, 'installed', 'Marked installed.'); }; });
+    app.querySelectorAll('[data-can]').forEach(function (b) { b.onclick = function () { if (confirm('Remove this request? The office will stop getting reminded.')) act(b.dataset.can, 'cancel', 'Request removed.'); }; });
+  }
+  function partsImg(file, max, q) {
+    return new Promise(function (res, rej) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Could not read that photo.')); };
+      img.src = url;
+    });
+  }
+  function partsForm(d) {
+    PDRAFT = { photo: '', thumb: '' };
+    var html = '<div class="card"><h2>Request a part</h2>' +
+      '<label>Customer or address</label><input id="pJob" value="' + esc(d.job || '') + '" placeholder="Who is it for?">' +
+      '<label>Part needed</label><input id="pPart" placeholder="e.g. Navien flow sensor">' +
+      '<label>Part # / brand / model (optional)</label><input id="pModel">' +
+      '<label>Quantity</label><input id="pQty" inputmode="numeric" value="1">' +
+      '<label>How soon?</label><div class="seg" id="pNeed"><button data-v="Today">Today</button><button class="on" data-v="This week">This week</button><button data-v="No rush">No rush</button></div>' +
+      '<label>Photo of the label or old part (optional)</label><input id="pPhoto" type="file" accept="image/*" capture="environment"><div id="pPrev"></div>' +
+      '<label>Note (optional)</label><textarea id="pNote" placeholder="Anything the office should know"></textarea>' +
+      '<div style="height:12px"></div><button class="big" id="pSend">Send request</button><button class="back" id="bk">← Cancel</button></div>';
+    show('parts', 'Request a part', html);
+    app.querySelectorAll('#pNeed button').forEach(function (b) { b.onclick = function () { app.querySelectorAll('#pNeed button').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); }; });
+    document.getElementById('pPhoto').onchange = function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      Promise.all([partsImg(f, 1280, 0.72), partsImg(f, 220, 0.6)]).then(function (r) {
+        PDRAFT.photo = r[0]; PDRAFT.thumb = r[1];
+        document.getElementById('pPrev').innerHTML = '<img src="' + r[1] + '" alt="Part photo" style="margin-top:8px;border-radius:8px;max-width:120px">';
+      }).catch(function (e) { toast(e.message); });
+    };
+    document.getElementById('bk').onclick = function () { partsHome(); };
+    document.getElementById('pSend').onclick = function () {
+      var it = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), job: val('pJob'), part: val('pPart'), model: val('pModel'), qty: val('pQty') || '1',
+        needed: app.querySelector('#pNeed .on').dataset.v, note: val('pNote'), photo: PDRAFT.photo, thumb: PDRAFT.thumb };
+      if (!it.part) return toast('Describe the part.');
+      if (!it.job) return toast('Add the customer or address.');
+      var q = load(PK, []); q.push(it);
+      try { localStorage.setItem(PK, JSON.stringify(q)); } catch (e) { it.photo = ''; q[q.length - 1] = it; save(PK, q); toast('Photo too big to save offline — sending without it.'); }
+      if (online()) { toast('Sending…'); partsFlush(); } else toast('No signal. Saved. It sends when you\'re back online.');
+      partsHome();
+    };
+  }
+
   // ----- quote flow -----
   var A = {}, hist = [], res = null, chosen = null, PRE = {}, TSC = null, sendBack = null, BOOST = false;
   function factsBefore(i) { var f = {}; for (var k = 0; k < i; k++) { var q = Q[k]; f[q.id] = Engine.visible(q, f) ? A[q.id] : q.ifSkipped; } return f; }
@@ -885,7 +995,7 @@ var RM_PRICES = {
       var label = (contact.name || contact.address || 'Customer') + ' – ' + c.product, price = document.getElementById('pv').innerText.split('\n').pop();
       var out = load(K.out, []); out.push({ id: id, body: body, label: label, price: price, at: Date.now() }); save(K.out, out);
       if (online()) { toast('Sending…'); flush(); } else toast('No signal. Saved. It sends automatically when you\'re back online.');
-      home();
+      partsAsk(contact.name || contact.address || '');
     };
   }
   // ----- remodel price builder (bathroom): questions and prices come from RMCore; prices from the server when available -----
