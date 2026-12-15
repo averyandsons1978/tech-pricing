@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Parts to order – Avery & Sons</title>
+<style>
+  :root { --a: #1565c0; --ink: #1d2733; --mut: #5b6878; --line: #dbe2ea; --bg: #eef2f7; --ok: #2e7d32; --warn: #7a5d00; --bad: #c62828; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--a); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; }
+  header button { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 8px; padding: 7px 11px; font: inherit; font-size: 14px; }
+  main { max-width: 760px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+  .card.late { border: 2px solid var(--bad); }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .muted { color: var(--mut); font-size: 13px; } .bad { color: var(--bad); } .ok { color: var(--ok); }
+  .big { display: block; width: 100%; padding: 14px; border: 0; border-radius: 12px; background: var(--a); color: #fff; font: inherit; font-size: 16px; font-weight: 700; margin-top: 10px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .btns button { flex: 1 1 auto; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--a); background: #fff; color: var(--a); font: inherit; font-size: 14px; font-weight: 700; }
+  .btns button.pri { background: var(--a); color: #fff; }
+  .btns button.dim { border-color: var(--line); color: var(--mut); }
+  label { display: block; font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
+  input, textarea { width: 100%; padding: 11px; border: 1.5px solid var(--line); border-radius: 9px; font: inherit; font-size: 16px; }
+  .seg { display: flex; background: #e3e9f1; border-radius: 10px; padding: 3px; margin-bottom: 12px; overflow-x: auto; }
+  .seg button { flex: 1; border: 0; background: none; padding: 9px 6px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 700; color: var(--mut); white-space: nowrap; }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 10px; background: #e8f0fb; color: var(--a); margin-right: 4px; vertical-align: 1px; }
+  .tag.today { background: #fdecea; color: var(--bad); } .tag.late { background: var(--bad); color: #fff; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .ph { margin-top: 8px; max-width: 100%; border-radius: 10px; }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #263238; color: #fff; padding: 11px 16px; border-radius: 10px; font-size: 14px; z-index: 20; }
+</style>
+</head>
+<body>
+<header><h1>Parts to order</h1><button id="rf" hidden>Refresh</button><button id="lo" hidden>Sign out</button></header>
+<main id="app"></main>
+<script>
+var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzuaM8mLOrnxvB23WZLzaIbfGSYZC4RbE_mKJDJNbEeNVF_6Fr0VabIEN2TW5Ss3noL/exec';
+(function () {
+  var app = document.getElementById('app'), KEY = 'as_parts_office_pin', pin = '', P = [], tab = 'Needed', open = {};
+  try { pin = localStorage.getItem(KEY) || ''; } catch (e) {}
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 3000); }
+  function day(iso) { return iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; }
+  function ymd(iso) { if (!iso) return ''; var d = new Date(iso); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function call(body) {
+    body.mode = 'parts'; body.officePin = pin;
+    return fetch(SCRIPT_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+  function login(msg) {
+    document.getElementById('rf').hidden = document.getElementById('lo').hidden = true;
+    app.innerHTML = '<div class="card"><h2>Sign in</h2><p class="muted">Enter the office PIN (Settings tab of the price sheet: "Parts Office PIN").</p>' + (msg ? '<p class="bad">' + esc(msg) + '</p>' : '') +
+      '<label>Office PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password"><button class="big" id="go">Open the list</button></div>';
+    document.getElementById('go').onclick = function () { pin = document.getElementById('pin').value.trim(); if (pin) load(true); };
+    document.getElementById('pin').onkeydown = function (e) { if (e.key === 'Enter') document.getElementById('go').click(); };
+  }
+  function load(first) {
+    if (first) app.innerHTML = '<div class="card"><p class="muted">Loading…</p></div>';
+    return call({ action: 'office' }).then(function (j) {
+      if (!j.ok) { pin = ''; try { localStorage.removeItem(KEY); } catch (e) {} return login(j.error); }
+      try { localStorage.setItem(KEY, pin); } catch (e) {}
+      P = j.parts; render();
+    }).catch(function () { if (first) login('No connection. Try again.'); else toast('No connection.'); });
+  }
+  function render() {
+    document.getElementById('rf').hidden = document.getElementById('lo').hidden = false;
+    var tabs = [['Needed', 'To order'], ['Ordered', 'Ordered'], ['Arrived', 'Arrived'], ['Done', 'Done']];
+    function inTab(p, t) { return t === 'Done' ? /Installed|Cancelled/.test(p.status) : p.status === t; }
+    var late = P.filter(function (p) { return p.late; }).length;
+    var html = (late ? '<div class="card" style="background:#fdecea;border-color:#f5c2bd"><b class="bad">' + late + ' late</b> <span class="muted">— shown first in each list</span></div>' : '') +
+      '<div class="seg">' + tabs.map(function (t) { var n = P.filter(function (p) { return inTab(p, t[0]); }).length; return '<button data-t="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[0] !== 'Done' ? ' (' + n + ')' : '') + '</button>'; }).join('') + '</div>';
+    var L = P.filter(function (p) { return inTab(p, tab); }).sort(function (a, b) { return (b.late - a.late) || (tab === 'Done' ? (a.updated < b.updated ? 1 : -1) : (a.requested < b.requested ? -1 : 1)); });
+    if (!L.length) html += '<div class="card"><p class="muted" style="margin:0">' + (tab === 'Needed' ? 'Nothing to order. 👍' : 'Nothing here.') + '</p></div>';
+    L.forEach(function (p) {
+      html += '<div class="card' + (p.late ? ' late' : '') + '" data-id="' + esc(p.id) + '">' +
+        (p.late ? '<span class="tag late">LATE</span>' : '') + (p.status === 'Needed' ? '<span class="tag' + (p.needed === 'Today' ? ' today' : '') + '">' + esc(p.needed) + '</span>' : '') +
+        '<h2 style="display:inline">' + esc(p.part) + (p.qty && p.qty !== '1' ? ' ×' + esc(p.qty) : '') + '</h2>' +
+        (p.model ? '<div>' + esc(p.model) + '</div>' : '') +
+        '<div class="muted" style="margin-top:4px">' + esc(p.job) + ' · ' + esc(p.tech) + ' · requested ' + day(p.requested) + '</div>' +
+        (p.techNote ? '<div style="margin-top:6px">Tech: ' + esc(p.techNote) + '</div>' : '') +
+        (p.status !== 'Needed' ? '<div class="muted" style="margin-top:4px">' + esc(p.status) + (p.supplier ? ' · ' + esc(p.supplier) : '') + (p.po ? ' · PO ' + esc(p.po) : '') + (p.eta && p.status === 'Ordered' ? ' · ETA ' + day(p.eta) : '') + (p.arrived ? ' · arrived ' + day(p.arrived) : '') + '</div>' : '') +
+        (p.officeNote ? '<div style="margin-top:4px">Office: ' + esc(p.officeNote) + '</div>' : '') +
+        (p.hasPhoto ? '<div class="btns"><button class="dim" data-ph="' + esc(p.id) + '">Show photo</button></div><div id="ph_' + esc(p.id) + '"></div>' : '') +
+        (open[p.id] ? editHtml(p) : btnsHtml(p)) + '</div>';
+    });
+    app.innerHTML = html;
+    app.querySelectorAll('.seg button').forEach(function (b) { b.onclick = function () { tab = b.dataset.t; open = {}; render(); }; });
+    app.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () {
+      b.disabled = true; b.textContent = 'Loading…';
+      call({ action: 'photo', id: b.dataset.ph }).then(function (j) { var el = document.getElementById('ph_' + b.dataset.ph); if (j.ok && j.photo) { el.innerHTML = '<img class="ph" alt="Photo of the part the tech needs" src="' + j.photo + '"><p class="muted">Full-size photo is attached to the request email.</p>'; b.remove(); } else { b.textContent = 'No photo'; } });
+    }; });
+    app.querySelectorAll('[data-act]').forEach(function (b) { b.onclick = function () { act(b.closest('[data-id]').dataset.id, b.dataset.act); }; });
+  }
+  function btnsHtml(p) {
+    var s = p.status, b = [];
+    if (s === 'Needed') b.push('<button class="pri" data-act="order">Mark ordered</button>');
+    if (s === 'Ordered') b.push('<button class="pri" data-act="Arrived">Arrived</button>', '<button data-act="order">Edit order</button>');
+    if (s === 'Arrived') b.push('<button class="pri" data-act="Installed">Installed</button>');
+    if (/Needed|Ordered|Arrived/.test(s)) b.push('<button data-act="note">Note</button>', '<button class="dim" data-act="Cancelled">Not needed</button>');
+    else b.push('<button class="dim" data-act="Needed">Reopen</button>');
+    return '<div class="btns">' + b.join('') + '</div>';
+  }
+  function editHtml(p) {
+    if (open[p.id] === 'note') return '<label>Office note (the tech sees this)</label><input id="en" value="' + esc(p.officeNote) + '"><div class="btns"><button class="pri" data-act="saveNote">Save</button><button class="dim" data-act="close">Cancel</button></div>';
+    return '<div class="row"><div><label>Supplier</label><input id="es" value="' + esc(p.supplier) + '"></div><div><label>PO #</label><input id="ep" value="' + esc(p.po) + '"></div></div>' +
+      '<label>Expected arrival</label><input id="ee" type="date" value="' + ymd(p.eta) + '">' +
+      '<div class="btns"><button class="pri" data-act="saveOrder">Save as ordered</button><button class="dim" data-act="close">Cancel</button></div>';
+  }
+  function act(id, a) {
+    if (a === 'order' || a === 'note') { open = {}; open[id] = a; return render(); }
+    if (a === 'close') { open = {}; return render(); }
+    var body = { action: 'update', id: id };
+    if (a === 'saveOrder') { body.status = 'Ordered'; body.supplier = document.getElementById('es').value; body.po = document.getElementById('ep').value; body.eta = document.getElementById('ee').value; }
+    else if (a === 'saveNote') body.officeNote = document.getElementById('en').value;
+    else { if (a === 'Cancelled' && !confirm('Mark this part as not needed?')) return; body.status = a; }
+    call(body).then(function (j) { if (!j.ok) return toast(j.error); open = {}; toast('Saved.'); load(); }).catch(function () { toast('No connection. Not saved.'); });
+  }
+  document.getElementById('rf').onclick = function () { toast('Refreshing…'); load(); };
+  document.getElementById('lo').onclick = function () { pin = ''; try { localStorage.removeItem(KEY); } catch (e) {} login(); };
+  if (pin) load(true); else login();
+})();
+</script>
+</body>
+</html>
