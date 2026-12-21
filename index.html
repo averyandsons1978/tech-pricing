@@ -61,6 +61,7 @@
   #splash.go { opacity: 0; pointer-events: none; }
   .steps { margin: 4px 0 12px; padding-left: 20px; } .steps li { margin: 0 0 8px; line-height: 1.45; }
   .tip { background: #fff8e1; border-left: 4px solid #f0b400; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 0 0 12px; }
+  .pchart { font-size: 12px; } .pchart td, .pchart th { padding: 5px 3px; } .pchart th { background: #f3f4f6; } .pchart td:first-child { font-weight: 800; white-space: nowrap; }
   .crumb { font-size: 12px; color: var(--mut); margin: 0 0 6px; }
   .dx { font-size: 15px; margin: 0 0 6px; } .rcard { border: 2px solid var(--a); }
   .gbtn { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 9px; border: 2px solid var(--line); border-radius: 11px; background: #fff; font: inherit; font-size: 14px; color: var(--mut); }
@@ -2072,7 +2073,7 @@ var RT_PRICES = {
     c_takagi: { title: 'Takagi code', q: "What's the code?", a: [['031: dip switch setting', 'R_T_DIP'], ['101 / 991: bad combustion (scale)', 'k_scale'], ['111: ignition failure', 'k_ign'], ['121: flame loss', 'k_flame'], ['311 / 321 / 331: water temp sensor', 'R_T_SENSOR'], ['391: air-fuel ratio rod', 'k_flame'], ['441: flow sensor', 'R_T_FLOW'], ['701 / 711: PC board / gas valve circuit', 'R_T_PCB'], ['721: false flame', 'k_false'], ['Other code', 't_start']] },
     c_aos: { title: 'A.O. Smith / State code', tip: '3-digit codes = Takagi-built unit (same codes)', q: "What's the code?", a: [['031: dip switch setting', 'R_T_DIP'], ['101 / 991: bad combustion (scale)', 'k_scale'], ['111: ignition failure', 'k_ign'], ['121: flame loss', 'k_flame'], ['311 / 321 / 331: water temp sensor', 'R_T_SENSOR'], ['391: air-fuel ratio rod', 'k_flame'], ['441: flow sensor', 'R_T_FLOW'], ['701 / 711: PC board / gas valve circuit', 'R_T_PCB'], ['721: false flame', 'k_false'], ['E-code / other', 't_start']] },
     c_rheem: { title: 'Rheem code', q: "What's the code?", a: [['11: no ignition', 'k_ign'], ['12: flame loss', 'k_flame'], ['14: overheat', 'k_scale'], ['29: condensate drain', 'R_T_COND'], ['31 / 32 / 33: water temp sensor', 'R_T_SENSOR'], ['Other code', 't_start']] },
-    c_rinnai: { title: 'Rinnai code', q: "What's the code?", a: [['10: air supply / exhaust blocked', 'k_vent'], ['11: no ignition', 't_11'], ['12: flame failure', 'k_flame'], ['14: thermal fuse', 'k_scale'], ['15: venturi gas valve', 'R_T_15'], ['16: over temperature', 'k_scale'], ['52', 'R_T_52'], ['Other code', 't_start']] },
+    c_rinnai: { title: 'Rinnai code', q: "What's the code?", a: [['10: air supply / exhaust blocked', 'k_vent'], ['11: no ignition', 't_11'], ['12: flame failure', 'k_flame'], ['14: thermal fuse', 'k_scale'], ['15: venturi gas valve', 'R_T_15'], ['16: over temperature', 'k_scale'], ['17: venturi gas valve', 'R_T_17'], ['52', 'R_T_52'], ['Parameter settings chart', 'ref_rinnai'], ['Other code', 't_start']] },
     c_noritz: { title: 'Noritz code', q: "What's the code?", a: [['11: ignition failure', 'k_ign'], ['12: flame loss', 'k_flame'], ['16: overheat (scale)', 'k_scale'], ['31 / 32: water temp sensor', 'R_T_SENSOR'], ['73: board setting', 'R_T_DIP'], ['90 / 99: combustion / airflow', 'k_vent'], ['91: wrong gas type', 'R_T_GASTYPE'], ['Other code', 't_start']] },
     c_eternal: { title: 'Eternal code', q: "What's the code?", a: [['E1: flame stays on (no call)', 'R_T_NOGAS2'], ['E2: ignition failure', 'k_ign'], ['E3: flame lost after lighting', 'k_flame'], ['Other code', 't_start']] },
     // shared manufacturer check steps
@@ -2096,6 +2097,9 @@ var RT_PRICES = {
     t_psi: { title: 'Undersized gas line', q: 'Is the house on inches or 2 psi?', a: [['Inches', 'R_T_GASIN'], ['2 psi', 'R_T_GAS2'], ['Propane', 'R_T_PROP']] },
     R_EWH: { result: true },
     R_T_15: { result: true, title: 'Rinnai code 15', dx: 'Replace the venturi gas valve.', repair: 't_15' },
+    R_T_17: { result: true, title: 'Rinnai code 17', dx: 'Replace the venturi gas valve, then hard reset the PC board.', repair: 't_15', rinnaiChart: true,
+      points: ['Gas off to swap the valve. Leak check after', 'HARD RESET: leave power on. Do not touch energized board parts', 'Turn the controller OFF (display blank)', 'Hold B 1 sec: shows t', 'Hold B 1 sec: shows F', 'Hold B 1 sec: shows S', 'Hold B 1 sec: shows E', 'Hold A + B together 10 sec: shows ECL (reset done)', 'Controller back on. Test hot water'] },
+    ref_rinnai: { chart: 'rinnai' },
     R_T_52: { result: true, title: 'Code 52', dx: 'Circulation line runs into a dead end or air lock.', repair: 't_52', noReplace: true },
     R_T_11: { result: true, title: 'Code 11', dx: 'Cleaning the flame rods / condensate line fixed it.', repair: 't_11', noReplace: true },
     R_T_FLAME: { result: true, title: 'Flame goes out', dx: 'Needs new flame rods, or the combustion chamber cleaned.', repair: 't_rods', repair2: 't_cc' },
@@ -2146,6 +2150,7 @@ var RT_PRICES = {
     var n = TS[id];
     if (n.byFlag) { for (var f in n.byFlag) if (tsFlags[f]) { id = n.byFlag[f]; n = TS[id]; break; } }
     if (n.result) return tsDone(id);
+    if (n.chart) return tsChart(function () { var last = tsPath.pop(); tsFind.pop(); tsFlags = {}; tsPath.forEach(function (p) { if (p.flag) tsFlags[p.flag] = true; }); tsNode(last.id); });
     var html = '<div class="card"><p class="crumb">Troubleshooting · ' + esc(n.title) + '</p>' +
       (n.steps ? '<ol class="steps">' + n.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '') +
       (n.tip ? '<div class="tip">' + esc(n.tip) + '</div>' : '') + '<h2 style="margin-bottom:14px">' + esc(n.q) + '</h2>';
@@ -2164,6 +2169,33 @@ var RT_PRICES = {
       tsFlags = {}; tsPath.forEach(function (p) { if (p.flag) tsFlags[p.flag] = true; });
       tsNode(last.id);
     };
+  }
+  var RINNAI_PARAMS = [
+    ['01', 'Max set temperature', '120°F', '140°F', '', ''],
+    ['02', 'High altitude (install location)', '0-2,000 ft', '2,001-5,400 ft', '5,401-7,800 ft', '7,801-10,100 ft'],
+    ['03', 'Service soon', 'Disabled', '0.5 yr', '1 yr', '2 yrs'],
+    ['04', 'Recirculation settings', 'No recirc', 'Recirc (dedicated)', '', ''],
+    ['05', 'Recirculation mode', 'Economy', 'Comfort', '', ''],
+    ['06', 'Control switch', 'BMS', 'Air handler (AH)', '', ''],
+    ['07', 'Units in standby', '2', '1', '', ''],
+    ['10', 'Gas type (factory set)', 'LPG', 'NG', '', ''],
+    ['12', 'Model: pump (factory, fixed)', 'Without pump', 'With pump', '', ''],
+    ['13', 'Model: size (factory, fixed)', '199/160', '180/140', '', ''],
+    ['14', 'Model: location (factory, fixed)', 'Indoor', 'Outdoor', '', ''],
+    ['15', 'Low activation mode', 'On', 'Off', '', ''],
+    ['18', 'Setting temperature table', 'Default', 'Alternate', '', ''],
+    ['19', 'Adjust DHW temp setting', '0°F', '1.8°F', '3.6°F', '5.4°F'],
+    ['30', 'Manufacture use', 'Default', 'Alternate', '', ''],
+    ['99', 'Vent length', 'Long', 'Short', '', '']
+  ];
+  function tsChart(back) {
+    var rows = RINNAI_PARAMS.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('');
+    show('ts', 'Troubleshoot', '<div class="card"><p class="crumb">Troubleshooting · Rinnai</p><h2>Parameter settings</h2>' +
+      '<ul class="steps"><li>▲ / ▼ on the controller: pick the setting #</li><li>On/Off on the controller: change the letter (01A → 01b)</li><li>Press A on the PC board 1 sec to exit</li></ul>' +
+      '<div class="tip">12, 13, 14 are factory set. Don\'t change. 10 (gas type) is factory set too</div>' +
+      '<div style="overflow-x:auto"><table class="rm pchart"><tr><th>#</th><th>Setting</th><th>A</th><th>b</th><th>C</th><th>d</th></tr>' + rows + '</table></div>' +
+      '<button class="back" id="bk">← Back</button></div>');
+    document.getElementById('bk').onclick = back;
   }
   function tsDone(id) {
     var n = TS[id];
@@ -2188,7 +2220,7 @@ var RT_PRICES = {
     var r = TS_REP[key];
     function mk(k) { var rr = TS_REP[k], p = tsPrice(k), g = Array.isArray(p); return { key: k, tier: 'Repair', product: rr.product, price: g ? p[0] : p, range: g, low: g ? p[0] : p, high: g ? p[1] : p, siteVisit: false, qty: '', includes: [], messages: warn, note: rr.note, included: [] }; }
     var pr = r ? tsPrice(key) : 0, rg = Array.isArray(pr);
-    TSC = { repair: key || null, dx: dx, title: n.title || '', points: n.points || [], custom: !!n.custom, refer: !!n.refer, office: !!n.office, tankless: !!tsFlags.tankless, noReplace: !!n.noReplace, boost: !!n.boost, findings: tsFind.slice(), quote: n.quote || null, quoteLabel: n.quoteLabel || '', warn: warn,
+    TSC = { repair: key || null, dx: dx, title: n.title || '', points: n.points || [], custom: !!n.custom, refer: !!n.refer, office: !!n.office, tankless: !!tsFlags.tankless, noReplace: !!n.noReplace, boost: !!n.boost, rchart: !!n.rinnaiChart, findings: tsFind.slice(), quote: n.quote || null, quoteLabel: n.quoteLabel || '', warn: warn,
       card: r ? { tier: 'Repair', product: r.product, price: rg ? pr[0] : pr, range: rg, low: rg ? pr[0] : pr, high: rg ? pr[1] : pr, siteVisit: false, qty: '', includes: [], messages: warn, note: r.note, included: [] } : null };
     TSC.cards = r ? [mk(key)].concat(n.repair2 ? [mk(n.repair2)] : []) : [];
     tsResult();
@@ -2209,6 +2241,7 @@ var RT_PRICES = {
       TSC.warn.map(function (m) { return TSC.card ? '' : '<p class="msg">' + esc(m) + '</p>'; }).join('') +
       (TSC.findings.some(function (f) { return /thermostat all the way up/.test(f.q) || /upper element/.test(f.q); }) ? '<div class="tip">Turn the upper thermostat back down</div>' : '') +
       '<details><summary>Your findings</summary><ul>' + TSC.findings.map(function (f) { return '<li>' + esc(f.q) + ' <b>' + esc(f.a) + '</b></li>'; }).join('') + '</ul></details></div>' +
+      (TSC.rchart ? '<button class="big ghost" id="rch">Rinnai parameter settings chart</button>' : '') +
       (TSC.card ? repairCardHtml(false) : '') +
       (TSC.custom ? '<p class="note">Odd job: the office will build a custom quote.</p>' : '') +
       (TSC.office ? '<div class="card"><div class="tier">Repair</div><p class="note">No set price yet. Call the office for pricing.</p><div style="height:10px"></div><button class="big ghost" id="qf2" style="margin:0">Quote it with New quote</button></div>' : '') +
@@ -2218,6 +2251,7 @@ var RT_PRICES = {
       '<button class="back" id="bk">← Back</button>';
     show('ts', 'Troubleshoot', html);
     bindRepair(tsResult);
+    var rch = document.getElementById('rch'); if (rch) rch.onclick = function () { tsChart(tsResult); };
     var qf = document.getElementById('qf'); if (qf) qf.onclick = function () {
       A = {}; hist = []; BOOST = !!TSC.boost; PRE = {}; for (var pk in TSC.quote) if (pk !== '_answer') PRE[pk] = TSC.quote[pk];
       if (TSC.quote._answer) { var aq = Q.filter(function (q) { return q.answers.indexOf(TSC.quote._answer) >= 0; })[0]; if (aq) PRE[aq.id] = TSC.quote._answer; }
