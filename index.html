@@ -1057,6 +1057,37 @@ function rmInv(){
  document.getElementById('bk').onclick=rmStart;
 }
 
+// ---- PEX and PVC fittings ----
+const PXQ=[...R(1,10),'25','50','100'],PVQ=R(1,20);
+const PVP=[...R(10,100,10,' ft'),'200 ft','300 ft','400 ft','500 ft'];
+function pfSections(){
+ const o=[];
+ if(S.pf.includes('PEX')){
+  o.push(['PEX pipe',sz(['1/2"','3/4"','1"'],['PEX red','PEX blue','PEX white'],['20 ft','40 ft','60 ft','80 ft','100 ft','100 ft roll','300 ft roll','500 ft roll'])]);
+  ['1/2"','3/4"','1"'].forEach(z=>{
+   const r=[[z+' crimp rings',PXQ],...['barb elbow','barb tee','barb coupling','barb x male adapter','barb x female adapter','barb x female swivel adapter','barb plug','barb cap','PEX ball valve','ProPress x PEX adapter','CPVC x PEX adapter','copper sweat x PEX adapter'].map(n=>[z+' '+n,PXQ])];
+   if(z==='1/2"')r.push(...['drop-ear elbow','stub-out 90 (copper)','3/4" x 1/2" x 1/2" barb tee','3/4" x 3/4" x 1/2" barb tee','3/4" x 1/2" barb coupling','PEX pipe support / bend clip'].map(n=>['1/2" '+n,PXQ]));
+   if(z==='3/4"')r.push(...['1" x 3/4" barb coupling','1" x 3/4" x 3/4" barb tee','1" x 1" x 3/4" barb tee','PEX pipe support / bend clip'].map(n=>['3/4" '+n,PXQ]));
+   o.push([z+' PEX fittings',r]);
+  });
+  o.push(['PEX expendables',[['PEX hangers / pipe clips',PXQ],['Teflon tape',PXQ],['Pipe dope',PXQ],['Nail guard 6"',PXQ],['Nail guard 5x8',PXQ],['Nail clips',PXQ],['Metal strap (hanger tape)',PXQ],['Vinyl strap',PXQ],['Pipe insulation (6 ft)',PXQ]]]);
+ }
+ if(S.pf.includes('PVC')){
+  o.push(['PVC foam core pipe',sz(['1-1/2"','2"','3"','4"'],['foam core pipe'],PVP)]);
+  ['1-1/2"','2"','3"','4"'].forEach(z=>{
+   const r=['san tee','wye','combo wye (tee-wye)','double san tee','90 (short)','long sweep 90','street 90','45','street 45','22-1/2','coupling','cap','test cap','cleanout adapter','cleanout plug','male adapter','female adapter','P-trap (hub)'].map(n=>[z+' '+n,PVQ]);
+   if(z==='1-1/2"')r.push(['1-1/2" trap adapter',PVQ]);
+   if(z==='2"')r.push(...['2" x 1-1/2" san tee','2" x 1-1/2" wye','2" x 1-1/2" reducing coupling','2" x 1-1/2" bushing','2" trap adapter'].map(n=>[n,PVQ]));
+   if(z==='3"')r.push(...['3" x 2" san tee','3" x 2" wye','3" x 2" reducing coupling','3" x 2" bushing','3" closet flange','3" x 4" closet flange'].map(n=>[n,PVQ]));
+   if(z==='4"')r.push(...['4" x 3" san tee','4" x 3" wye','4" x 2" wye','4" x 3" reducing coupling','4" x 3" bushing'].map(n=>[n,PVQ]));
+   o.push([z+' PVC fittings',r]);
+  });
+  o.push(['PVC expendables',[['PVC cement',PVQ],['PVC primer',PVQ],['Vinyl strap',PVQ],['Metal strap (hanger tape)',PVQ],['Test plugs',PVQ],['Nail guard 6"',PVQ],['Nail guard 5x8',PVQ],['Shop towels',PVQ]]]);
+ }
+ return o;
+}
+function pfStart(){Object.assign(S,{brand:'',model:'',loc:'',gas:'',cond:0});multi('PEX, PVC, or both?','Pick both if you need both.',['PEX','PVC'],v=>{S.pf=v;checklist()},start)}
+
 function mshow(t,h){if(!document.getElementById('mtcss')){var st=document.createElement('style');st.id='mtcss';st.textContent='.mt .tier{font-size:12px;font-weight:800;color:#1565c0;margin:14px 0 4px}.mt .tier.big{font-size:18px;color:inherit;margin:26px 0 6px;padding-top:12px;border-top:3px solid currentColor}.mt .row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line,#dbe2ea);margin:0}.mt .row label{flex:1;display:flex;gap:10px;align-items:center;cursor:pointer;font-size:15px;margin:0;font-weight:400}.mt .row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}.mt .row select{width:auto;max-width:42%;font-size:16px;padding:6px;margin:0}.mt .row.on{background:#e8f0fb;margin:0 -16px;padding:9px 16px}.mt .auto{font-size:11px;font-weight:800;color:#fff;background:#1565c0;border-radius:8px;padding:1px 6px;margin-left:6px}.mt .opt small{display:block;color:var(--mut,#5b6878);font-size:13px}.mt input.txt{width:100%;font-size:16px}';document.head.appendChild(st)}show('mat',t,'<div class="mt">'+h+'</div>');window.scrollTo(0,0)}
 function pick(title,sub,opts,cb,back){
  mshow('Material assemblies',`<div class="card"><h2>${esc(title)}</h2>${sub?`<p class="sub">${esc(sub)}</p>`:''}${opts.map((o,i)=>`<button class="opt" data-i="${i}">${esc(o.t)}${o.s?`<small>${esc(o.s)}</small>`:''}</button>`).join('')}${back?'<button class="back" id="bk">← Back</button>':''}</div>`);
@@ -1065,13 +1096,14 @@ function pick(title,sub,opts,cb,back){
 }
 function start(){
  Object.assign(S,{job:'',brand:'',model:'',loc:'',gas:'',items:{}});
- pick('What kind of job?','',[{t:'Tankless water heater'},{t:'Gas tank water heater'},{t:'Electric tank water heater'},{t:'Remodel'},{t:'Gas line'}],o=>{
+ pick('What kind of job?','',[{t:'Tankless water heater'},{t:'Gas tank water heater'},{t:'Electric tank water heater'},{t:'Remodel'},{t:'Gas line'},{t:'PEX and PVC fittings'}],o=>{
   S.job=o.t;
   if(o.t==='Tankless water heater')brand();
   else if(o.t==='Gas tank water heater')gtModel();
   else if(o.t==='Electric tank water heater')etModel();
   else if(o.t==='Gas line')glStart();
   else if(o.t==='Remodel')rmStart();
+  else if(o.t==='PEX and PVC fittings')pfStart();
   else soon();
  },home);
 }
@@ -1088,6 +1120,7 @@ function gas(){pick('Natural gas or propane?','',[{t:'Natural gas'},{t:'Propane'
 function gtModel(){pick('A.O. Smith ProLine, tall','',GT.map(x=>({t:x.m+' · '+x.g,s:x.d})),o=>{S.model=o.t.split(' ·')[0];S.brand='A.O. Smith';S.loc='';S.cond=0;pick('Natural gas or propane?','',[{t:'Natural gas'},{t:'Propane'}],g=>{S.gas=g.t;checklist()},gtModel)},start)}
 
 function sections(){
+ if(S.job==='PEX and PVC fittings')return pfSections();
  if(S.job==='Gas line')return glSections();
  if(S.job==='Remodel'){const o=[];if(S.phase.includes('Finish')){const f=finishSec();if(f.length)o.push(['Finish (from your inventory, already checked)',f]);(S.whT||[]).forEach(w=>{const L=w==='Tankless'?[...TK_SHARED.slice(0,-1),CONDENSATE,TK_SHARED[TK_SHARED.length-1]]:w==='Gas tank'?GT_LIST:[...ET_LIST,HYBRID];L.forEach(([n,r,b])=>o.push(['Water heater, '+w.toLowerCase()+': '+n,r,b]))})}if(S.phase.includes('Rough-in'))o.push(...ROUGH);return o}
  if(S.job==='Gas tank water heater')return GT_LIST;
@@ -1101,9 +1134,9 @@ function rowHtml(name,opts,id,auto){
 }
 const NAMES={};
 function checklist(){
- const unit=S.job==='Remodel'?S.phase.join(' + ')+' · '+INV.filter(([k])=>+S.inv[k]).map(([k,n])=>S.inv[k]+' '+n.toLowerCase()).join(', '):S.job==='Gas line'?S.types.join(', ')+' · '+S.sizes.join(', '):S.job==='Tankless water heater'?`${S.brand} ${S.model} · ${S.loc} · ${S.gas}`:S.job==='Electric tank water heater'?`${S.brand} ${S.model}`:`${S.brand} ${S.model} · ${S.gas}`;
+ const unit=S.job==='PEX and PVC fittings'?S.pf.join(' + '):S.job==='Remodel'?S.phase.join(' + ')+' · '+INV.filter(([k])=>+S.inv[k]).map(([k,n])=>S.inv[k]+' '+n.toLowerCase()).join(', '):S.job==='Gas line'?S.types.join(', ')+' · '+S.sizes.join(', '):S.job==='Tankless water heater'?`${S.brand} ${S.model} · ${S.loc} · ${S.gas}`:S.job==='Electric tank water heater'?`${S.brand} ${S.model}`:`${S.brand} ${S.model} · ${S.gas}`;
  let h=`<div class="card"><h2>${esc(S.job)}</h2><p class="sub">${esc(unit)}</p>`;
- const auto=(S.job==='Gas line'||S.job==='Remodel')?[]:S.job==='Tankless water heater'?[S.brand+' '+S.model+(S.gas==='Propane'?' (LP)':''),...brandParts()]:S.job==='Electric tank water heater'?[S.brand+' '+S.model]:['A.O. Smith '+S.model+(S.gas==='Propane'?' LP':'')];
+ const auto=(S.job==='Gas line'||S.job==='Remodel'||S.job==='PEX and PVC fittings')?[]:S.job==='Tankless water heater'?[S.brand+' '+S.model+(S.gas==='Propane'?' (LP)':''),...brandParts()]:S.job==='Electric tank water heater'?[S.brand+' '+S.model]:['A.O. Smith '+S.model+(S.gas==='Propane'?' LP':'')];
  if(auto.length)h+=`<div class="tier">Unit and brand parts</div>`;
  auto.forEach((n,i)=>{const id='a'+i;NAMES[id]=n;if(!(id in S.items))S.items[id]={q:'1'};h+=rowHtml(n,['1'],id,1)});
  sections().forEach(([sec,rows,big],si)=>{h+=`<div class="tier${big?' big':''}">${esc(sec)}</div>`;rows.forEach(([n,o,pre],ri)=>{const id='s'+si+'_'+ri;NAMES[id]=n;if(pre&&!(id in S.items))S.items[id]={q:pre};h+=rowHtml(n,o,id,0)})});
