@@ -1088,6 +1088,10 @@ function pfSections(){
 }
 function pfStart(){Object.assign(S,{brand:'',model:'',loc:'',gas:'',cond:0});multi('PEX, PVC, or both?','Pick both if you need both.',['PEX','PVC'],v=>{S.pf=v;checklist()},start)}
 
+// ---- Stock order ----
+const SQ=R(1,5);
+const STOCK=[['Truck stock',[['1-1/2" bag trap (P-trap)',SQ],['1-1/4" double slip extension tailpiece',SQ],['1-1/2" double slip extension tailpiece',SQ],['1-1/2" double slip flanged tailpiece',SQ],['InSinkErator Badger 5 disposal',SQ],["Plumber's putty",SQ],['Bag of rags',SQ],['Haymaker',SQ],['Fluidmaster fill valve',SQ],['Korky 2" flapper',SQ],['3" universal flapper',SQ],['3/4" check valve',SQ],['Blue pipe dope',SQ],['RectorSeal #5',SQ],['16" braided lavatory supply',SQ],['16" braided toilet supply',SQ],['Teflon tape roll',SQ]]]];
+
 function mshow(t,h){if(!document.getElementById('mtcss')){var st=document.createElement('style');st.id='mtcss';st.textContent='.mt .tier{font-size:12px;font-weight:800;color:#1565c0;margin:14px 0 4px}.mt .tier.big{font-size:18px;color:inherit;margin:26px 0 6px;padding-top:12px;border-top:3px solid currentColor}.mt .row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line,#dbe2ea);margin:0}.mt .row label{flex:1;display:flex;gap:10px;align-items:center;cursor:pointer;font-size:15px;margin:0;font-weight:400}.mt .row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}.mt .row select{width:auto;max-width:42%;font-size:16px;padding:6px;margin:0}.mt .row.on{background:#e8f0fb;margin:0 -16px;padding:9px 16px}.mt .auto{font-size:11px;font-weight:800;color:#fff;background:#1565c0;border-radius:8px;padding:1px 6px;margin-left:6px}.mt .opt small{display:block;color:var(--mut,#5b6878);font-size:13px}.mt input.txt{width:100%;font-size:16px}';document.head.appendChild(st)}show('mat',t,'<div class="mt">'+h+'</div>');window.scrollTo(0,0)}
 function pick(title,sub,opts,cb,back){
  mshow('Material assemblies',`<div class="card"><h2>${esc(title)}</h2>${sub?`<p class="sub">${esc(sub)}</p>`:''}${opts.map((o,i)=>`<button class="opt" data-i="${i}">${esc(o.t)}${o.s?`<small>${esc(o.s)}</small>`:''}</button>`).join('')}${back?'<button class="back" id="bk">← Back</button>':''}</div>`);
@@ -1096,7 +1100,7 @@ function pick(title,sub,opts,cb,back){
 }
 function start(){
  Object.assign(S,{job:'',brand:'',model:'',loc:'',gas:'',items:{}});
- pick('What kind of job?','',[{t:'Tankless water heater'},{t:'Gas tank water heater'},{t:'Electric tank water heater'},{t:'Remodel'},{t:'Gas line'},{t:'PEX and PVC fittings'}],o=>{
+ pick('What kind of job?','',[{t:'Tankless water heater'},{t:'Gas tank water heater'},{t:'Electric tank water heater'},{t:'Remodel'},{t:'Gas line'},{t:'PEX and PVC fittings'},{t:'Stock order'}],o=>{
   S.job=o.t;
   if(o.t==='Tankless water heater')brand();
   else if(o.t==='Gas tank water heater')gtModel();
@@ -1104,6 +1108,7 @@ function start(){
   else if(o.t==='Gas line')glStart();
   else if(o.t==='Remodel')rmStart();
   else if(o.t==='PEX and PVC fittings')pfStart();
+  else if(o.t==='Stock order'){Object.assign(S,{brand:'',model:'',loc:'',gas:'',cond:0});S.jobno=(cfg.name||'Tech')+' stock order';checklist()}
   else soon();
  },home);
 }
@@ -1120,6 +1125,7 @@ function gas(){pick('Natural gas or propane?','',[{t:'Natural gas'},{t:'Propane'
 function gtModel(){pick('A.O. Smith ProLine, tall','',GT.map(x=>({t:x.m+' · '+x.g,s:x.d})),o=>{S.model=o.t.split(' ·')[0];S.brand='A.O. Smith';S.loc='';S.cond=0;pick('Natural gas or propane?','',[{t:'Natural gas'},{t:'Propane'}],g=>{S.gas=g.t;checklist()},gtModel)},start)}
 
 function sections(){
+ if(S.job==='Stock order')return STOCK;
  if(S.job==='PEX and PVC fittings')return pfSections();
  if(S.job==='Gas line')return glSections();
  if(S.job==='Remodel'){const o=[];if(S.phase.includes('Finish')){const f=finishSec();if(f.length)o.push(['Finish (from your inventory, already checked)',f]);(S.whT||[]).forEach(w=>{const L=w==='Tankless'?[...TK_SHARED.slice(0,-1),CONDENSATE,TK_SHARED[TK_SHARED.length-1]]:w==='Gas tank'?GT_LIST:[...ET_LIST,HYBRID];L.forEach(([n,r,b])=>o.push(['Water heater, '+w.toLowerCase()+': '+n,r,b]))})}if(S.phase.includes('Rough-in'))o.push(...ROUGH);return o}
@@ -1134,9 +1140,9 @@ function rowHtml(name,opts,id,auto){
 }
 const NAMES={};
 function checklist(){
- const unit=S.job==='PEX and PVC fittings'?S.pf.join(' + '):S.job==='Remodel'?S.phase.join(' + ')+' · '+INV.filter(([k])=>+S.inv[k]).map(([k,n])=>S.inv[k]+' '+n.toLowerCase()).join(', '):S.job==='Gas line'?S.types.join(', ')+' · '+S.sizes.join(', '):S.job==='Tankless water heater'?`${S.brand} ${S.model} · ${S.loc} · ${S.gas}`:S.job==='Electric tank water heater'?`${S.brand} ${S.model}`:`${S.brand} ${S.model} · ${S.gas}`;
+ const unit=S.job==='Stock order'?'Truck stock':S.job==='PEX and PVC fittings'?S.pf.join(' + '):S.job==='Remodel'?S.phase.join(' + ')+' · '+INV.filter(([k])=>+S.inv[k]).map(([k,n])=>S.inv[k]+' '+n.toLowerCase()).join(', '):S.job==='Gas line'?S.types.join(', ')+' · '+S.sizes.join(', '):S.job==='Tankless water heater'?`${S.brand} ${S.model} · ${S.loc} · ${S.gas}`:S.job==='Electric tank water heater'?`${S.brand} ${S.model}`:`${S.brand} ${S.model} · ${S.gas}`;
  let h=`<div class="card"><h2>${esc(S.job)}</h2><p class="sub">${esc(unit)}</p>`;
- const auto=(S.job==='Gas line'||S.job==='Remodel'||S.job==='PEX and PVC fittings')?[]:S.job==='Tankless water heater'?[S.brand+' '+S.model+(S.gas==='Propane'?' (LP)':''),...brandParts()]:S.job==='Electric tank water heater'?[S.brand+' '+S.model]:['A.O. Smith '+S.model+(S.gas==='Propane'?' LP':'')];
+ const auto=(S.job==='Gas line'||S.job==='Remodel'||S.job==='PEX and PVC fittings'||S.job==='Stock order')?[]:S.job==='Tankless water heater'?[S.brand+' '+S.model+(S.gas==='Propane'?' (LP)':''),...brandParts()]:S.job==='Electric tank water heater'?[S.brand+' '+S.model]:['A.O. Smith '+S.model+(S.gas==='Propane'?' LP':'')];
  if(auto.length)h+=`<div class="tier">Unit and brand parts</div>`;
  auto.forEach((n,i)=>{const id='a'+i;NAMES[id]=n;if(!(id in S.items))S.items[id]={q:'1'};h+=rowHtml(n,['1'],id,1)});
  sections().forEach(([sec,rows,big],si)=>{h+=`<div class="tier${big?' big':''}">${esc(sec)}</div>`;rows.forEach(([n,o,pre],ri)=>{const id='s'+si+'_'+ri;NAMES[id]=n;if(pre&&!(id in S.items))S.items[id]={q:pre};h+=rowHtml(n,o,id,0)})});
