@@ -1007,7 +1007,7 @@ function multi(title,sub,opts,cb,back){
 function glStart(){Object.assign(S,{brand:'',model:'',loc:'',gas:'',cond:0});multi('Pipe type','Pick all that apply. Underground jobs: also pick the above-ground pipe (CSST or black/galv).',GL_TYPES,t=>{S.types=t;multi('Pipe size(s)','Pick every size on this job.',GL_SIZES,z=>{S.sizes=z;checklist()},glStart)},start)}
 
 // ---- Remodel ----
-const INV=[['toilet','Toilets',8],['lav','Lavatories',14],['shower','Showers',8],['tubsh','Tub/showers',8],['fstub','Freestanding tubs',8],['wh','Water heaters',3],['wbox','Washer boxes',3],['ksink','Kitchen sinks',3],['bsink','Bar sinks',3],['hb','Hose bibs',6]];
+const INV=[['toilet','Toilets',8],['lav','Lavatories',14],['shower','Showers',8],['tubsh','Tub/showers',8],['fstub','Freestanding tubs',8],['wh','Water heaters',3],['wbox','Washer boxes',3],['ksink','Kitchen sinks',3],['bsink','Bar/veggie sinks',3],['hb','Hose bibs',6]];
 const F=R(1,20),P10=R(10,200,10,' ft'),PX=['20 ft','40 ft','60 ft','80 ft','100 ft','100 ft roll','300 ft roll'];
 const sz=(list,names,o)=>list.flatMap(z=>names.map(n=>[z+' '+n,o]));
 const ROUGH=[
@@ -1030,7 +1030,7 @@ const TRIM={
  toilet:[['Angle stop 1/2 PEX x 3/8 comp',1],['Toilet supply 16"',1],['Wax ring with horn',1],['Closet bolts',1],['Escutcheon',1]],
  lav:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/2" bag trap (P-trap)',1],['1-1/4" bag trap (P-trap)',1,'opt'],['Escutcheon',2],['1-1/2" escutcheon (drain)',1],['1-1/4" double slip extension tailpiece',1,'opt']],
  ksink:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/2" bag trap (P-trap)',1],['1-1/2" x 16" double slip extension',1],['Escutcheon',2],['1-1/2" escutcheon (drain)',1],['2" escutcheon',1],['Studor vent (AAV)',1],['1-1/2" street 90',1],['2" x 1-1/2" san tee',1],['1-1/2" wye',1],['2" cleanout with plug',1],['1-1/2" flanged tailpiece',1,'opt']],
- bsink:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/2" bag trap (P-trap)',1],['1-1/2" x 16" double slip extension',1],['Escutcheon',2],['1-1/2" flanged tailpiece',1,'opt']],
+ bsink:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/2" bag trap (P-trap)',1],['1-1/2" x 16" double slip extension',1],['Escutcheon',2],['1-1/2" escutcheon (drain)',1],['2" escutcheon',1],['Studor vent (AAV)',1],['1-1/2" street 90',1],['2" x 1-1/2" san tee',1],['1-1/2" wye',1],['2" cleanout with plug',1],['1-1/2" flanged tailpiece',1,'opt']],
  shower:['Close','1"','1-1/2"','2"','2-1/2"','3"','3-1/2"','4"'].map(z=>['1/2" x '+(z==='Close'?'close':z)+' brass nipple',1,'opt']),
  tubsh:[['1/2" male ProPress adapter',1,'opt'],['1/2" copper sweat male adapter',1,'opt'],['Tub drain trim',1,'opt','finish']],
  wh:[['3/4 water heater connector 18"',2]],
