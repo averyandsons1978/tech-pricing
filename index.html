@@ -1077,7 +1077,7 @@ function pfSections(){
   ['1-1/2"','2"','3"','4"'].forEach(z=>{
    const r=['san tee','wye','combo wye (tee-wye)','double san tee','90 (short)','long sweep 90','street 90','45','street 45','22-1/2','coupling','cap','test cap','cleanout adapter','cleanout plug','male adapter','female adapter','P-trap (hub)'].map(n=>[z+' '+n,PVQ]);
    if(z==='1-1/2"')r.push(['1-1/2" trap adapter',PVQ]);
-   if(z==='2"')r.push(...['2" x 1-1/2" san tee','2" x 1-1/2" wye','2" x 1-1/2" reducing coupling','2" x 1-1/2" bushing','2" trap adapter'].map(n=>[n,PVQ]));
+   if(z==='2"')r.push(...['2" x 1-1/2" san tee','2" x 1-1/2" x 2" san tee','2" x 1-1/2" wye','2" x 1-1/2" reducing coupling','2" x 1-1/2" bushing','2" trap adapter'].map(n=>[n,PVQ]));
    if(z==='3"')r.push(...['3" x 2" san tee','3" x 2" wye','3" x 2" reducing coupling','3" x 2" bushing','3" closet flange','3" x 4" closet flange'].map(n=>[n,PVQ]));
    if(z==='4"')r.push(...['4" x 3" san tee','4" x 3" wye','4" x 2" wye','4" x 3" reducing coupling','4" x 3" bushing'].map(n=>[n,PVQ]));
    o.push([z+' PVC fittings',r]);
