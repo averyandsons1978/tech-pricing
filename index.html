@@ -377,6 +377,7 @@ var RMCore = (function () {
       add(k + '_dbl', t + ': is it a double bowl (needs a second drain)?', ['No', 'Yes']);
       add(k + '_so', t + ': how many new shut-off valves?', ['0', '1', '2', '3', '4']);
     }
+    for (var pf = 1; pf <= (+a.n_pot || 0); pf++) add('pf' + pf + '_rough', lab(+a.n_pot, 'Pot filler', pf) + ': does it need a rough-in, or is the rough-in already there?', ['Needs a new rough-in', 'Rough-in already there']);
     for (var j = 1; j <= (+a.n_disp || 0); j++) add('d' + j + '_air', lab(+a.n_disp, 'Disposal', j) + ': add an air switch?', ['No', 'Yes']);
     for (var m = 1; m <= (+a.n_ice || 0); m++) {
       var it = lab(+a.n_ice, 'Ice maker box', m);
@@ -514,7 +515,8 @@ var RMCore = (function () {
     for (var o = 1; o <= (+a.n_ro || 0); o++) line('Install owner supplied RO system or instant hot water dispenser' + (+a.n_ro > 1 ? ' ' + o : ''), 0, K.ro);
     for (var p = 1; p <= (+a.n_pot || 0); p++) {
       var pn = +a.n_pot > 1 ? ' ' + p : '';
-      if (f === 'Slab') { visit.push('Pot filler' + pn + ' on a slab'); line('Pot filler' + pn + ' rough-in (slab: site visit)', 0, K.potFinish); }
+      if (a['pf' + p + '_rough'] === 'Rough-in already there') line('Install owner supplied pot filler' + pn + ' on the existing rough-in', 0, K.potFinish);
+      else if (f === 'Slab') { visit.push('Pot filler' + pn + ' on a slab'); line('Pot filler' + pn + ' rough-in (slab: site visit)', 0, K.potFinish); }
       else line('Rough-in and install owner supplied pot filler' + pn + ' after tile', K.potRough, K.potFinish);
     }
     for (var c = 1; c <= (+a.n_ice || 0); c++) {
@@ -658,7 +660,7 @@ var RM_PRICES = {
   function home() {
     var out = load(K.out, []);
     show('home', 'A&S Tech Pricing', '<div class="card"><h2>Hi, ' + esc(cfg.name.split(' ')[0]) + '</h2><p class="sub">Ready to price a job.</p>' +
-      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="dv">My skills</button><button class="big ghost" id="pt">Parts</button>' +
+      '<button class="big" id="nq">New quote</button><button class="big ghost" id="rtb">Realtors</button><button class="big ghost" id="sib">Safety inspection</button><button class="big ghost" id="ts">Troubleshoot</button><button class="big ghost" id="dv">My skills</button><button class="big ghost" id="pt">Parts</button><button class="big ghost" id="mt">Material assemblies</button>' +
       (out.length ? '<button class="big ghost" id="ob">Waiting to send (' + out.length + ')</button>' : '') + '</div>' +
       '<div class="card"><div class="muted">Prices saved ' + esc(ago(DATA && DATA.updated)) + '</div><div style="height:10px"></div>' +
       '<div class="row"><button class="big ghost" id="up" style="margin:0">Update prices</button><button class="big ghost" id="st" style="margin:0">Settings</button></div></div>');
@@ -666,6 +668,7 @@ var RM_PRICES = {
     document.getElementById('ts').onclick = function () { tsStart(); };
     document.getElementById('dv').onclick = function () { devStart(); };
     document.getElementById('pt').onclick = function () { partsHome(); };
+    document.getElementById('mt').onclick = function () { Mat.start(); };
     document.getElementById('rtb').onclick = function () { rtStart(); };
     document.getElementById('sib').onclick = function () { siStart(); };
     document.getElementById('up').onclick = function () { if (!online()) return toast('No connection right now.'); toast('Updating…'); refresh(false); };
@@ -912,6 +915,230 @@ var RM_PRICES = {
       partsHome();
     };
   }
+
+  // ----- Material assemblies: checklist order to the supplier -----
+  var Mat = (function () {
+const S={job:'',brand:'',model:'',loc:'',gas:'',items:{},jobno:''};
+const R=(a,b,step=1,unit='')=>{const o=[];for(let i=a;i<=b;i+=step)o.push(i+unit);return o};
+
+// ---- Tankless models ----
+const TK={
+ Rinnai:[
+  {m:'RE140eN',loc:'Outdoor',cond:0},{m:'RE160eN',loc:'Outdoor',cond:0},{m:'RE180eN',loc:'Outdoor',cond:0},{m:'RE199eN',loc:'Outdoor',cond:0},
+  {m:'RE140iN',loc:'Indoor',cond:0},{m:'RE160iN',loc:'Indoor',cond:0},{m:'RE180iN',loc:'Indoor',cond:0},{m:'RE199iN',loc:'Indoor',cond:0},
+  {m:'RX199iN',loc:'Either',cond:1}],
+ Navien:[
+  {m:'NPE-180A2',loc:'Either',cond:1},{m:'NPE-210A2',loc:'Either',cond:1},{m:'NPE-240A2',loc:'Either',cond:1},{m:'NPE-240S2',loc:'Either',cond:1},
+  {m:'NPN-160E',loc:'Outdoor',cond:0},{m:'NPN-180E',loc:'Outdoor',cond:0},{m:'NPN-199E',loc:'Outdoor',cond:0},
+  {m:'NPN-160U',loc:'Either',cond:0},{m:'NPN-180U',loc:'Either',cond:0},{m:'NPN-199U',loc:'Either',cond:0}]
+};
+function brandParts(){
+ const m=S.model,o=S.loc==='Outdoor',P=[];
+ if(/^NPE/.test(m)&&o)P.push('NPE-2 pipe cover (30025812A)','NPE-2 outdoor vent (30025801A)');
+ if(/^NPN-.*E$/.test(m))P.push('NPN-E pipe cover');
+ if(/^NPN-.*U$/.test(m)&&o)P.push('NPN-U pipe cover','NPN-U vent cap');
+ if(/^RE.*eN$/.test(m))P.push('Rinnai PCD09 pipe cover (RE)');
+ if(/^R[EX].*iN$/.test(m))P.push(o?'Rinnai PCD11 pipe cover':'Rinnai concentric vent kit', ...(o?['Rinnai RXOVC vent cap']:[]));
+ return P;
+}
+const TK_SHARED=[
+ ['Water',[['Tankless install / iso valve kit (MIVK-T-LW)',['1']],['3/4 barb x MPT adapter (QQMC44X)',R(1,6)],['3/4 PEX white (PFW-W3420)',['20 ft','40 ft','60 ft','80 ft','100 ft','100 ft roll']],['3/4 PEX red/blue 20 ft sticks',R(20,100,20,' ft')],['3/4 barb ell (QQE44X)',['Bag of 10','Bag of 25']],['3/4 crimp rings (649X3)',['100']],['3/4 test plug (QQP4X)',R(1,6)],['3/4 press x PEX adapter (BPPX0-12)',R(1,4)],['Pipe insulation 7/8 x 3/8 (I52-078)',R(6,36,6,' ft')]]],
+ ['Gas',[['3/4 gas ball valve (GB1A 3/4)',R(1,3)],['3/4 gas connector 36" (CSSB21)',R(1,2)],['3/4 galv tee',R(1,3)],['3/4 galv cap',R(1,3)],['3/4 galv union',R(1,3)],['3/4 galv 90',R(1,4)],['3/4 galv street 90',R(1,4)],['3/4 x 1-1/2 galv nipple',R(1,6)],['3/4 x 3 galv nipple',R(1,6)],['3/4 x 4 galv nipple',R(1,6)],['3/4 x 6 galv nipple',R(1,6)],['3/4 MegaPressG male adapter (25106)',R(1,6)],['3/4 MegaPressG 90 (25206)',R(1,12)],['3/4 MegaPressG tee (25306)',R(1,3)]]],
+ ['Hangers',[['3/8 threaded rod 10 ft',R(10,30,10,' ft')],['3/8 ceiling flange',R(2,12)],['3/4 split ring hanger',R(2,12)]]],
+ ['Venting (indoor)',[['2" PVC pipe',R(10,40,10,' ft')],['2" PVC 90',R(1,6)]]],
+ ['Options',[['Grundfos comfort valve (adds 2 supply lines, 2 compression couplings, 4 lav supplies)',['1']]]]
+];
+const CONDENSATE=['Condensate',[['1/2 PVC pipe',R(10,30,10,' ft')],['1/2 PVC female adapter (435-005)',R(1,2)],['1/2 PVC 90',R(1,6)]]];
+
+// ---- Gas tank ----
+const GT=[{m:'GCR-40',g:'40 gal',d:'20" wide x 62" tall'},{m:'GCR-50',g:'50 gal',d:'22" wide x 60-3/4" tall'},{m:'FCG-75',g:'75 gal',d:'26-1/2" wide x 57" tall'}];
+const GT_LIST=[
+ ['Tank parts',[['Expansion tank',['2.1 gal','4.5 gal']],['Aluminum drain pan',['24"','30"']],['3/4 water heater connectors 18"',['2']]]],
+ ['Gas',[['1/2 gas connector 36" (CSSC54)',R(1,2)],['3/4 gas ball valve',R(1,2)],['3/4 galv tee',R(1,3)],['3/4 galv cap',R(1,3)],['3/4 galv nipples',R(1,6)],['3/4 MegaPressG 90',R(1,6)],['3/4 MegaPressG tee',R(1,3)],['3/4 MegaPressG male adapter',R(1,6)]]],
+ ['Water',[['3/4 PEX white',['20 ft','40 ft','60 ft','80 ft','100 ft']],['Pipe insulation 7/8',R(6,36,6,' ft')],['T&P drain line, 3/4',R(10,30,10,' ft')]]],
+ ['Install',[['Water heater stand',['1']],['Water heater strap kit',['1','2']]]],
+ ['Vent material',[['3" B-vent pipe (pieces)',R(1,6)],['4" B-vent pipe (pieces)',R(1,6)],['3" B-vent adjustable elbow',R(1,4)],['4" B-vent adjustable elbow',R(1,4)],['Draft hood vent connector (single wall)',['3"','4"']],['B-vent rain cap',['3"','4"']],['B-vent storm collar',['3"','4"']],['B-vent roof flashing',['3"','4"']],['B-vent firestop spacer',['3"','4"']]],'big']
+];
+
+// ---- Electric tank ----
+const ET=[
+ {m:'ENL-40',g:'38 gal lowboy',d:'26" wide x 33-1/2" tall'},
+ {m:'ENL-50',g:'50 gal lowboy',d:'26-1/2" wide x 36" tall'},
+ {m:'ENS-30',g:'30 gal regular',d:'22" wide x 39-3/4" tall'},
+ {m:'ENS-40',g:'40 gal regular',d:'20-1/2" wide x 49-3/4" tall'},
+ {m:'ENS-50',g:'50 gal regular',d:'23" wide x 49-1/4" tall'},
+ {m:'ENT-30',g:'30 gal tall',d:'19" wide x 46-1/2" tall'},
+ {m:'ENT-40',g:'40 gal tall',d:'18" wide x 61-1/4" tall'},
+ {m:'ENT-50',g:'50 gal tall',d:'20-1/2" wide x 60-1/2" tall'},
+ {m:'DEN-80',g:'80 gal commercial',d:'24" wide x 59-3/8" tall'},
+ {m:'NWP500-50',g:'Navien hybrid 50 gal',d:'21.7" wide x 63" tall',hy:1},
+ {m:'NWP500-80',g:'Navien hybrid 80 gal',d:'25" wide x 71.6" tall',hy:1}];
+const ET_LIST=[GT_LIST[0],GT_LIST[2],GT_LIST[3]];
+const HYBRID=['Condensate (hybrid)',[['3/4 PVC male adapter',R(1,2)],['3/4 PVC elbow',R(1,6)],['3/4 PVC pipe',R(10,30,10,' ft')]]];
+function etModel(){pick('Electric tank model','',ET.map(x=>({t:x.m+' · '+x.g,s:x.d})),o=>{const x=ET.find(y=>o.t.startsWith(y.m));S.model=x.m;S.brand=x.hy?'Navien':'A.O. Smith';S.hy=x.hy;S.loc='';S.cond=0;S.gas='';checklist()},start)}
+
+// ---- Gas line ----
+const GL_TYPES=['Black pipe','Galvanized pipe','CSST (CounterStrike)','Underground poly'];
+const GL_SIZES=['1/2"','3/4"','1"','1-1/4"'];
+function glSections(){
+ const T=S.types,Z=S.sizes,out=[],has=t=>T.includes(t),steel=has('Black pipe')||has('Galvanized pipe');
+ Z.forEach(z=>{
+  const r=[];
+  if(has('Black pipe'))r.push([z+' black pipe, 21 ft sticks',R(21,105,21,' ft')]);
+  if(has('Galvanized pipe'))r.push([z+' galvanized pipe, 21 ft sticks',R(21,105,21,' ft')]);
+  if(has('CSST (CounterStrike)')&&z!=='1-1/4"')r.push([z+' CounterStrike CSST',['50 ft roll','100 ft roll']]);
+  if(has('Underground poly'))r.push([z+' underground poly gas pipe',['100 ft roll','250 ft roll','500 ft roll']]);
+  if(steel)r.push(...[['MegaPressG 90',R(1,12)],['MegaPressG 45',R(1,6)],['MegaPressG tee',R(1,6)],['MegaPressG coupling w/ stop',R(1,6)],['MegaPressG union',R(1,4)],['MegaPressG male adapter',R(1,6)],['90',R(1,6)],['Tee',R(1,6)],['Cap',R(1,6)],['Union',R(1,6)],['Plug',R(1,6)],['Close nipple',R(1,6)],['2" nipple',R(1,6)],['3" nipple',R(1,6)],['4" nipple',R(1,6)],['6" nipple',R(1,6)],['8" nipple',R(1,6)],['10" nipple',R(1,6)]].map(([n,o])=>[z+' '+n,o]));
+  if(has('CSST (CounterStrike)')&&z!=='1-1/4"')r.push(...[['CSST straight male adapter',R(1,6)],['CSST female adapter',R(1,4)],['CSST termination flange fitting',R(1,4)]].map(([n,o])=>[z+' '+n,o]));
+  if(has('Underground poly'))r.push(...[['Flex riser',R(1,4)],['Rigid riser',R(1,4)],['Stab tee',R(1,4)],['Stab coupling',R(1,6)]].map(([n,o])=>[z+' '+n,o]));
+  out.push([z+' pipe and fittings',r]);
+ });
+ if(has('Underground poly'))out.push(['Underground extras',[['Tracer wire',['500 ft roll']],['Gas warning tape',['1 roll']]]]);
+ out.push(['Valves and regulators',[['Gas ball valve w/ lever',R(1,4)],['7-11" WC regulator (N5B) w/ vent cap',R(1,3)],['Appliance connector 36"',R(1,4)]]]);
+ if(steel||has('CSST (CounterStrike)'))out.push(['Hangers',[['3/8 threaded rod 10 ft',R(10,40,10,' ft')],['3/8 ceiling flange',R(2,12)],['Split ring hanger',R(2,12)],['Strut clamp',R(2,12)],['Band iron 100 ft',['1']]]]);
+ out.push(['Testing',[['Gas test gauge 30 psi (G64-030)',['1']]]]);
+ return out;
+}
+function multi(title,sub,opts,cb,back){
+ mshow('Material assemblies',`<div class="card"><h2>${esc(title)}</h2>${sub?`<p class="sub">${esc(sub)}</p>`:''}${opts.map((o,i)=>`<div class="row"><label><input type="checkbox" data-m="${i}">${esc(o)}</label></div>`).join('')}<button class="big" id="nx">Next</button><button class="back" id="bk">← Back</button></div>`);
+ document.getElementById('nx').onclick=()=>{const v=[...app.querySelectorAll('[data-m]:checked')].map(c=>opts[+c.dataset.m]);if(v.length)cb(v)};
+ document.getElementById('bk').onclick=back;
+}
+function glStart(){Object.assign(S,{brand:'',model:'',loc:'',gas:'',cond:0});multi('Pipe type','Pick all that apply. Underground jobs: also pick the above-ground pipe (CSST or black/galv).',GL_TYPES,t=>{S.types=t;multi('Pipe size(s)','Pick every size on this job.',GL_SIZES,z=>{S.sizes=z;checklist()},glStart)},start)}
+
+// ---- Remodel ----
+const INV=[['toilet','Toilets',8],['lav','Lavatories',14],['shower','Showers',8],['tubsh','Tub/showers',8],['fstub','Freestanding tubs',8],['wh','Water heaters',3],['wbox','Washer boxes',3],['ksink','Kitchen sinks',3],['bsink','Bar sinks',3],['hb','Hose bibs',6]];
+const F=R(1,20),P10=R(10,200,10,' ft'),PX=['20 ft','40 ft','60 ft','80 ft','100 ft','100 ft roll','300 ft roll'];
+const sz=(list,names,o)=>list.flatMap(z=>names.map(n=>[z+' '+n,o]));
+const ROUGH=[
+ ['Expendables',[['PVC cement',R(1,4)],['PVC primer',R(1,4)],['Vinyl strap',R(1,4)],['Metal strap (hanger tape)',R(1,4)],['Nail guard 6"',F],['Nail guard 5x8',F],['Nail clips',F],['Teflon tape',R(1,6)],['Pipe dope',R(1,3)],['Test plugs / test caps',F],['Shop towels',R(1,3)]]],
+ ['PVC foam core pipe',sz(['1-1/2"','2"','3"','4"'],['foam core pipe'],P10)],
+ ['PEX pipe',[...sz(['1/2"','3/4"','1"'],['PEX red','PEX blue','PEX white'],PX)]],
+ ['PEX fittings',[...sz(['1/2"','3/4"','1"'],['barb ell','barb tee','barb coupling','crimp rings (100)','barb x MPT adapter','barb x FPT swivel adapter','PEX plug'],F),['1/2" drop-ear ell',F],['1/2" stub-out / ell',F],['3/4 x 1/2 barb reducing tee',F],['3/4 x 1/2 barb reducing coupling',F]]],
+ ['Tees',sz(['1-1/2"','2"','3"','4"'],['san tee'],F).concat([['2 x 1-1/2 san tee',F],['3 x 2 san tee',F],['2 x 1-1/2 x 1-1/2 san tee',F]])],
+ ['Wyes',sz(['1-1/2"','2"','3"','4"'],['wye'],F).concat([['3 x 2 wye',F],['4 x 3 wye',F]])],
+ ['Couplings',sz(['1-1/2"','2"','3"','4"'],['coupling'],F).concat([['2 x 1-1/2 reducing coupling',F],['3 x 2 reducing coupling',F]])],
+ ['Offsets: 45s, 22s, 90s',sz(['1-1/2"','2"','3"','4"'],['45','street 45','22-1/2','90 (short)','long sweep 90','street 90'],F)],
+ ['Traps',sz(['1-1/2"','2"'],['P-trap (hub)'],F)],
+ ['Waste and overflow',[['Tub waste and overflow',R(1,8)]]],
+ ['Shower valves',[['Centro II valve',R(1,8)],['IMB valve',R(1,8)]]],
+ ['Boxes and cleanouts',[['OxBox washer box (frame, insert, 2" supply)',R(1,3)],['Ice maker box',R(1,3)],['Cleanout plug',R(1,6)],['Closet flange',R(1,8)],['Air admittance valve',R(1,6)]]],
+ ['Freestanding tub rough-in',[['Freestanding tub drain rough-in',R(1,8)],['Freestanding tub supply rough-in (stub-outs)',R(1,8)]]]
+];
+// Finish: common assemblies per fixture, already checked
+const TRIM={
+ toilet:[['Angle stop 1/2 PEX x 3/8 comp',1],['Toilet supply 16"',1],['Wax ring with horn',1],['Closet bolts',1],['Escutcheon',1]],
+ lav:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/4" bag trap (P-trap)',1],['Escutcheon',2],['1-1/4" double slip extension tailpiece',1,'opt']],
+ ksink:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/2" bag trap (P-trap)',1],['1-1/2" x 16" double slip extension',1],['Escutcheon',2],['1-1/2" flanged tailpiece',1,'opt']],
+ bsink:[['Angle stop 1/2 PEX x 3/8 comp',2],['Faucet supply 20"',2],['1-1/2" bag trap (P-trap)',1],['1-1/2" x 16" double slip extension',1],['Escutcheon',2],['1-1/2" flanged tailpiece',1,'opt']],
+ shower:['Close','1"','1-1/2"','2"','2-1/2"','3"','3-1/2"','4"'].map(z=>['1/2" x '+(z==='Close'?'close':z)+' brass nipple',1,'opt']),
+ tubsh:[['1/2" male ProPress adapter',1,'opt'],['1/2" copper sweat male adapter',1,'opt'],['Tub drain trim',1,'opt','finish']],
+ wh:[['3/4 water heater connector 18"',2]],
+ hb:[['Hose bib',1]]
+};
+function finishSec(){
+ const tot={};
+ const opt={};
+ const fin={};
+ Object.entries(TRIM).forEach(([k,list])=>list.forEach(([n,q,o,f])=>{const c=+(S.inv[k]||0);if(!c)return;if(f){fin[n]=(fin[n]||0)+q*c;return}const t=o?opt:tot;t[n]=(t[n]||0)+q*c}));
+ Object.keys(opt).forEach(n=>{if(n in tot){tot[n]+=0;}});
+ const rows=Object.entries(tot).map(([n,q])=>[n,R(1,Math.max(20,q)),String(q)]);
+ Object.entries(opt).filter(([n])=>!(n in tot)).forEach(([n,q])=>rows.push([n+' (option)',[String(q),...R(1,Math.max(20,q)).filter(v=>v!==q)].map(String)]));
+ Object.entries(fin).forEach(([n,q])=>rows.push([n+' (option)',['Chrome','Black','Gold','Oil-rubbed bronze'].map(f=>q+' '+f)]));
+ return rows;
+}
+function rmStart(){
+ Object.assign(S,{brand:'',model:'',loc:'',gas:'',cond:0,inv:{}});
+ multi('Rough-in or finish?','Pick both if the job has both.',['Rough-in','Finish'],ph=>{S.phase=ph;rmInv()},start);
+}
+function rmInv(){
+ mshow('Material assemblies',`<div class="card"><h2>Fixture inventory</h2><p class="sub">How many of each on this job?</p>${INV.map(([k,n,mx])=>`<div class="row"><label>${esc(n)}</label><select data-inv="${k}">${R(0,mx).map(v=>`<option${+(S.inv[k]||0)===v?' selected':''}>${v}</option>`).join('')}</select></div>`).join('')}<button class="big" id="nx">Next</button><button class="back" id="bk">← Back</button></div>`);
+ document.getElementById('nx').onclick=()=>{app.querySelectorAll('[data-inv]').forEach(x=>S.inv[x.dataset.inv]=x.value);S.items={};checklist()};
+ document.getElementById('bk').onclick=rmStart;
+}
+
+function mshow(t,h){if(!document.getElementById('mtcss')){var st=document.createElement('style');st.id='mtcss';st.textContent='.mt .tier{font-size:12px;font-weight:800;color:#1565c0;margin:14px 0 4px}.mt .tier.big{font-size:18px;color:inherit;margin:26px 0 6px;padding-top:12px;border-top:3px solid currentColor}.mt .row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line,#dbe2ea);margin:0}.mt .row label{flex:1;display:flex;gap:10px;align-items:center;cursor:pointer;font-size:15px;margin:0;font-weight:400}.mt .row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}.mt .row select{width:auto;max-width:42%;font-size:16px;padding:6px;margin:0}.mt .row.on{background:#e8f0fb;margin:0 -16px;padding:9px 16px}.mt .auto{font-size:11px;font-weight:800;color:#fff;background:#1565c0;border-radius:8px;padding:1px 6px;margin-left:6px}.mt .opt small{display:block;color:var(--mut,#5b6878);font-size:13px}.mt input.txt{width:100%;font-size:16px}';document.head.appendChild(st)}show('mat',t,'<div class="mt">'+h+'</div>');window.scrollTo(0,0)}
+function pick(title,sub,opts,cb,back){
+ mshow('Material assemblies',`<div class="card"><h2>${esc(title)}</h2>${sub?`<p class="sub">${esc(sub)}</p>`:''}${opts.map((o,i)=>`<button class="opt" data-i="${i}">${esc(o.t)}${o.s?`<small>${esc(o.s)}</small>`:''}</button>`).join('')}${back?'<button class="back" id="bk">← Back</button>':''}</div>`);
+ app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>cb(opts[+b.dataset.i]));
+ if(back)document.getElementById('bk').onclick=back;
+}
+function start(){
+ Object.assign(S,{job:'',brand:'',model:'',loc:'',gas:'',items:{}});
+ pick('What kind of job?','',[{t:'Tankless water heater'},{t:'Gas tank water heater'},{t:'Electric tank water heater'},{t:'Remodel'},{t:'Gas line'}],o=>{
+  S.job=o.t;
+  if(o.t==='Tankless water heater')brand();
+  else if(o.t==='Gas tank water heater')gtModel();
+  else if(o.t==='Electric tank water heater')etModel();
+  else if(o.t==='Gas line')glStart();
+  else if(o.t==='Remodel')rmStart();
+  else soon();
+ },home);
+}
+function soon(){mshow('Material assemblies',`<div class="card"><h2>${esc(S.job)}</h2><p class="sub">We haven't built this list yet. It's next.</p><button class="back" id="bk">← Back</button></div>`);document.getElementById('bk').onclick=start}
+function brand(){pick('Brand?','',[{t:'Rinnai'},{t:'Navien'}],o=>{S.brand=o.t;model()},start)}
+function model(){
+ pick(S.brand+' model?','',TK[S.brand].map(x=>({t:x.m,s:(x.cond?'Condensing':'Non-condensing')+' · '+(x.loc==='Either'?'Indoor or outdoor':x.loc)})),o=>{
+  const x=TK[S.brand].find(y=>y.m===o.t);S.model=x.m;S.cond=x.cond;
+  if(x.loc==='Either')pick('Indoor or outdoor?','',[{t:'Indoor'},{t:'Outdoor'}],l=>{S.loc=l.t;gas()},model);
+  else{S.loc=x.loc;gas()}
+ },brand);
+}
+function gas(){pick('Natural gas or propane?','',[{t:'Natural gas'},{t:'Propane'}],o=>{S.gas=o.t;checklist()},model)}
+function gtModel(){pick('A.O. Smith ProLine, tall','',GT.map(x=>({t:x.m+' · '+x.g,s:x.d})),o=>{S.model=o.t.split(' ·')[0];S.brand='A.O. Smith';S.loc='';S.cond=0;pick('Natural gas or propane?','',[{t:'Natural gas'},{t:'Propane'}],g=>{S.gas=g.t;checklist()},gtModel)},start)}
+
+function sections(){
+ if(S.job==='Gas line')return glSections();
+ if(S.job==='Remodel'){const o=[];if(S.phase.includes('Finish')){const f=finishSec();if(f.length)o.push(['Finish (from your inventory, already checked)',f])}if(S.phase.includes('Rough-in'))o.push(...ROUGH);return o}
+ if(S.job==='Gas tank water heater')return GT_LIST;
+ if(S.job==='Electric tank water heater')return S.hy?[...ET_LIST,HYBRID]:ET_LIST;
+ const L=TK_SHARED.filter(s=>S.loc==='Indoor'||s[0]!=='Venting (indoor)');
+ return S.cond?[...L.slice(0,-1),CONDENSATE,L[L.length-1]]:L;
+}
+function rowHtml(name,opts,id,auto){
+ const on=S.items[id];
+ return `<div class="row${on?' on':''}"><label><input type="checkbox" data-id="${id}"${on?' checked':''}>${esc(name)}${auto?'<span class="auto">Auto</span>':''}</label><select data-q="${id}">${opts.map(v=>`<option${on&&on.q===v?' selected':''}>${esc(v)}</option>`).join('')}</select></div>`;
+}
+const NAMES={};
+function checklist(){
+ const unit=S.job==='Remodel'?S.phase.join(' + ')+' · '+INV.filter(([k])=>+S.inv[k]).map(([k,n])=>S.inv[k]+' '+n.toLowerCase()).join(', '):S.job==='Gas line'?S.types.join(', ')+' · '+S.sizes.join(', '):S.job==='Tankless water heater'?`${S.brand} ${S.model} · ${S.loc} · ${S.gas}`:S.job==='Electric tank water heater'?`${S.brand} ${S.model}`:`${S.brand} ${S.model} · ${S.gas}`;
+ let h=`<div class="card"><h2>${esc(S.job)}</h2><p class="sub">${esc(unit)}</p>`;
+ const auto=(S.job==='Gas line'||S.job==='Remodel')?[]:S.job==='Tankless water heater'?[S.brand+' '+S.model+(S.gas==='Propane'?' (LP)':''),...brandParts()]:S.job==='Electric tank water heater'?[S.brand+' '+S.model]:['A.O. Smith '+S.model+(S.gas==='Propane'?' LP':'')];
+ if(auto.length)h+=`<div class="tier">Unit and brand parts</div>`;
+ auto.forEach((n,i)=>{const id='a'+i;NAMES[id]=n;if(!(id in S.items))S.items[id]={q:'1'};h+=rowHtml(n,['1'],id,1)});
+ sections().forEach(([sec,rows,big],si)=>{h+=`<div class="tier${big?' big':''}">${esc(sec)}</div>`;rows.forEach(([n,o,pre],ri)=>{const id='s'+si+'_'+ri;NAMES[id]=n;if(pre&&!(id in S.items))S.items[id]={q:pre};h+=rowHtml(n,o,id,0)})});
+ h+=`<div class="tier">Anything else</div><input class="txt" id="extra" placeholder="Type any part not on the list">`;
+ h+=`<div class="tier">Job number</div><input class="txt" id="jobno" inputmode="numeric" placeholder="Required" value="${esc(S.jobno)}">`;
+ h+=`<button class="big" id="go">Review order</button><button class="back" id="bk">← Start over</button></div>`;
+ mshow('Build the order',h);
+ app.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=()=>{const id=c.dataset.id;if(c.checked)S.items[id]={q:app.querySelector(`[data-q="${id}"]`).value};else delete S.items[id];c.closest('.row').classList.toggle('on',c.checked)});
+ app.querySelectorAll('select').forEach(s=>s.onchange=()=>{const id=s.dataset.q;S.items[id]={q:s.value};const c=app.querySelector(`[data-id="${id}"]`);c.checked=true;c.closest('.row').classList.add('on')});
+ document.getElementById('bk').onclick=start;
+ document.getElementById('go').onclick=()=>{
+  S.jobno=document.getElementById('jobno').value.trim();
+  if(!S.jobno){document.getElementById('jobno').focus();document.getElementById('jobno').placeholder='Job number is required';return}
+  const extra=document.getElementById('extra').value.trim();
+  const lines=Object.entries(S.items).map(([id,v])=>`${v.q.padEnd(11)} ${NAMES[id].replace(' (option)','')}`);
+  if(extra)lines.push('Other:      '+extra);
+  const L=Object.entries(S.items).map(([id,v])=>({q:v.q,n:NAMES[id].replace(' (option)','')}));
+  if(!L.length&&!extra){toast('Check at least one item.');return}
+  let pv=L.map(x=>x.q.padEnd(11)+' '+x.n).join('\n')+(extra?'\nOther:      '+extra:'');
+  mshow('Review order',`<div class="card"><h2>Order for job ${esc(S.jobno)}</h2><p class="sub">${esc(S.job)} · ${esc(unit)}</p><pre style="white-space:pre-wrap;font-size:13px;background:#eef2f7;border-radius:10px;padding:12px">${esc(pv)}</pre><button class="big" id="snd">Send to Winn</button><button class="back" id="ed">← Edit order</button></div>`);
+  document.getElementById('snd').onclick=function(){
+   if(!online())return toast('Needs a connection. Your order is still here.');
+   const b=this;b.disabled=true;b.textContent='Sending…';
+   withTimeout(fetch(SCRIPT_URL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'mat',pin:cfg.pin,tech:cfg.name,jobno:S.jobno,job:S.job,unit:unit,lines:L,extra:extra})}).then(r=>r.json()),60000).then(j=>{
+    if(!j.ok){b.disabled=false;b.textContent='Send to Winn';return toast(j.error||'Not sent')}
+    mshow('Order sent',`<div class="card"><h2 class="ok">Order sent</h2><p class="sub">Job ${esc(S.jobno)} went to ${esc(j.to||'the office')}${j.cc?' (CC '+esc(j.cc)+')':''}.</p><button class="big" id="hm">Home</button><button class="back" id="again">New material order</button></div>`);
+    S.items={};S.jobno='';
+    document.getElementById('hm').onclick=home;document.getElementById('again').onclick=start;
+   }).catch(()=>{b.disabled=false;b.textContent='Send to Winn';toast('No connection. Try again.')});
+  };
+  document.getElementById('ed').onclick=checklist;
+ };
+}
+  return { start: start };
+  })();
 
   // ----- quote flow -----
   var A = {}, hist = [], res = null, chosen = null, PRE = {}, TSC = null, sendBack = null, BOOST = false;

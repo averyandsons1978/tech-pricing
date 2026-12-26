@@ -434,6 +434,7 @@ var RMCore = (function () {
       add(k + '_dbl', t + ': is it a double bowl (needs a second drain)?', ['No', 'Yes']);
       add(k + '_so', t + ': how many new shut-off valves?', ['0', '1', '2', '3', '4']);
     }
+    for (var pf = 1; pf <= (+a.n_pot || 0); pf++) add('pf' + pf + '_rough', lab(+a.n_pot, 'Pot filler', pf) + ': does it need a rough-in, or is the rough-in already there?', ['Needs a new rough-in', 'Rough-in already there']);
     for (var j = 1; j <= (+a.n_disp || 0); j++) add('d' + j + '_air', lab(+a.n_disp, 'Disposal', j) + ': add an air switch?', ['No', 'Yes']);
     for (var m = 1; m <= (+a.n_ice || 0); m++) {
       var it = lab(+a.n_ice, 'Ice maker box', m);
@@ -571,7 +572,8 @@ var RMCore = (function () {
     for (var o = 1; o <= (+a.n_ro || 0); o++) line('Install owner supplied RO system or instant hot water dispenser' + (+a.n_ro > 1 ? ' ' + o : ''), 0, K.ro);
     for (var p = 1; p <= (+a.n_pot || 0); p++) {
       var pn = +a.n_pot > 1 ? ' ' + p : '';
-      if (f === 'Slab') { visit.push('Pot filler' + pn + ' on a slab'); line('Pot filler' + pn + ' rough-in (slab: site visit)', 0, K.potFinish); }
+      if (a['pf' + p + '_rough'] === 'Rough-in already there') line('Install owner supplied pot filler' + pn + ' on the existing rough-in', 0, K.potFinish);
+      else if (f === 'Slab') { visit.push('Pot filler' + pn + ' on a slab'); line('Pot filler' + pn + ' rough-in (slab: site visit)', 0, K.potFinish); }
       else line('Rough-in and install owner supplied pot filler' + pn + ' after tile', K.potRough, K.potFinish);
     }
     for (var c = 1; c <= (+a.n_ice || 0); c++) {
