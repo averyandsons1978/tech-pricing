@@ -1053,7 +1053,7 @@ function rmStart(){
 }
 function rmInv(){
  mshow('Material assemblies',`<div class="card"><h2>Fixture inventory</h2><p class="sub">How many of each on this job?</p>${INV.map(([k,n,mx])=>`<div class="row"><label>${esc(n)}</label><select data-inv="${k}">${R(0,mx).map(v=>`<option${+(S.inv[k]||0)===v?' selected':''}>${v}</option>`).join('')}</select></div>`).join('')}<button class="big" id="nx">Next</button><button class="back" id="bk">← Back</button></div>`);
- document.getElementById('nx').onclick=()=>{app.querySelectorAll('[data-inv]').forEach(x=>S.inv[x.dataset.inv]=x.value);S.items={};checklist()};
+ document.getElementById('nx').onclick=()=>{app.querySelectorAll('[data-inv]').forEach(x=>S.inv[x.dataset.inv]=x.value);S.items={};S.whT=[];if(+S.inv.wh&&S.phase.includes('Finish'))multi('What kind of water heater?','Pick all that apply.',['Tankless','Gas tank','Electric tank'],v=>{S.whT=v;checklist()},rmInv);else checklist()};
  document.getElementById('bk').onclick=rmStart;
 }
 
@@ -1089,7 +1089,7 @@ function gtModel(){pick('A.O. Smith ProLine, tall','',GT.map(x=>({t:x.m+' · '+x
 
 function sections(){
  if(S.job==='Gas line')return glSections();
- if(S.job==='Remodel'){const o=[];if(S.phase.includes('Finish')){const f=finishSec();if(f.length)o.push(['Finish (from your inventory, already checked)',f])}if(S.phase.includes('Rough-in'))o.push(...ROUGH);return o}
+ if(S.job==='Remodel'){const o=[];if(S.phase.includes('Finish')){const f=finishSec();if(f.length)o.push(['Finish (from your inventory, already checked)',f]);(S.whT||[]).forEach(w=>{const L=w==='Tankless'?[...TK_SHARED.slice(0,-1),CONDENSATE,TK_SHARED[TK_SHARED.length-1]]:w==='Gas tank'?GT_LIST:[...ET_LIST,HYBRID];L.forEach(([n,r,b])=>o.push(['Water heater, '+w.toLowerCase()+': '+n,r,b]))})}if(S.phase.includes('Rough-in'))o.push(...ROUGH);return o}
  if(S.job==='Gas tank water heater')return GT_LIST;
  if(S.job==='Electric tank water heater')return S.hy?[...ET_LIST,HYBRID]:ET_LIST;
  const L=TK_SHARED.filter(s=>S.loc==='Indoor'||s[0]!=='Venting (indoor)');
